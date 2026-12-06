@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="Brush.Background" Color="{StaticResource Color.Background}" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="{StaticResource Color.SurfaceAlt}" />
+    <SolidColorBrush x:Key="Brush.SurfaceHover" Color="{StaticResource Color.SurfaceHover}" />
+    <SolidColorBrush x:Key="Brush.Border" Color="{StaticResource Color.Border}" />
+    <SolidColorBrush x:Key="Brush.BorderStrong" Color="{StaticResource Color.BorderStrong}" />
+
+    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+    <SolidColorBrush x:Key="Brush.AccentSecondary" Color="{StaticResource Color.AccentSecondary}" />
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="{StaticResource Color.AccentSoft}" />
+    <SolidColorBrush x:Key="Brush.AccentOverlay" Color="{StaticResource Color.AccentOverlay}" />
+
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}" />
+    <SolidColorBrush x:Key="Brush.TextDisabled" Color="{StaticResource Color.TextDisabled}" />
+
+    <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+
+    <!-- Gradiente de acento para elementos destacados -->
+    <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="{StaticResource Color.Accent}" Offset="0" />
+        <GradientStop Color="{StaticResource Color.AccentSecondary}" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- Gradiente sutil para el fondo de la ventana -->
+    <RadialGradientBrush x:Key="Brush.WindowGlow" GradientOrigin="0.9,-0.2">
+        <RadialGradientBrush.GradientStops>
+            <GradientStop Color="{StaticResource Color.AccentSoft}" Offset="0" />
+            <GradientStop Color="{StaticResource Color.Background}" Offset="1" />
+        </RadialGradientBrush.GradientStops>
+    </RadialGradientBrush>
+
+    <!-- Sombra suave para cards y superficies elevadas -->
+    <DropShadowEffect x:Key="Shadow.Card" BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.35" Color="Black" />
+    <!-- Glow de foco sutil: a más opacidad/blur se leía como un fondo azul detrás
+         del tile; con 0.25 solo se intuye el acento en el perímetro -->
+    <DropShadowEffect x:Key="Shadow.Accent" BlurRadius="20" ShadowDepth="0" Opacity="0.25" Color="{StaticResource Color.Accent}" />
+
+</ResourceDictionary>

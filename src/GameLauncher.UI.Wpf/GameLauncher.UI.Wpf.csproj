@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- Carpeta ÚNICA para cualquier plataforma (AnyCPU/x64): evita ejecutar
+         binarios viejos de bin\x64 cuando la solución compila con otra config -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\net8.0-windows\</OutputPath>
+    <!-- PerMonitorV2: evita que Windows escale el bitmap al cambiar de monitor -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    <!-- SDL2 nativo: habilita DualSense/DualShock/Pro Controller y rumble real.
+         Sin él, SDLGamepadInput degrada automáticamente a XInput (mandos Xbox). -->
+    <None Include="SDL2.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameLauncher.Common\GameLauncher.Common.csproj" />
+    <ProjectReference Include="..\GameLauncher.Input.SDL\GameLauncher.Input.SDL.csproj" />
+    <ProjectReference Include="..\GameLauncher.Discovery\GameLauncher.Discovery.csproj" />
+    <ProjectReference Include="..\GameLauncher.Runtime\GameLauncher.Runtime.csproj" />
+    <ProjectReference Include="..\GameLauncher.Data\GameLauncher.Data.csproj" />
+  </ItemGroup>
+</Project>

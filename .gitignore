@@ -1,0 +1,26 @@
+# Agent & GitHub local folders
+.agents/
+.github/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vscode/
+
+# .NET build artifacts
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+TestResults/
+*.nupkg
+
+# Runtime / SQLite temp files
+*.db-shm
+*.db-wal
+*.log

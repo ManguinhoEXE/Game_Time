@@ -1,0 +1,131 @@
+<Window x:Class="GameLauncher.UI.Wpf.Views.CloseGameConfirmationDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cerrar Juego"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner"
+        Width="600"
+        Height="320"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True">
+
+    <Border Margin="24" Background="#171B22" BorderBrush="#2A3140" BorderThickness="1" CornerRadius="20">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="42" ShadowDepth="0" Opacity="0.55" Color="#3D8BFF"/>
+        </Border.Effect>
+
+        <Grid Margin="44,36">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Título -->
+            <TextBlock Grid.Row="0"
+                       Text="¿Cerrar el juego?"
+                       FontFamily="Segoe UI Variable Display"
+                       FontSize="30"
+                       FontWeight="Black"
+                       Foreground="#F2F4F8"
+                       TextAlignment="Center"/>
+
+            <!-- Nombre del juego -->
+            <TextBlock Grid.Row="1"
+                       Name="GameNameTextBlock"
+                       FontSize="18"
+                       Foreground="#97A1B3"
+                       TextAlignment="Center"
+                       Margin="0,10,0,0"
+                       TextTrimming="CharacterEllipsis"/>
+
+            <!-- Botones -->
+            <Grid Grid.Row="2" VerticalAlignment="Center" Margin="0,0,0,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Name="CloseButton"
+                        Content="Cerrar juego"
+                        FontSize="17"
+                        FontWeight="SemiBold"
+                        Foreground="#FFFFFF"
+                        Padding="0,16"
+                        Focusable="True"
+                        Cursor="Hand"
+                        Click="CloseButton_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="14">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.9"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Button Grid.Column="2"
+                        Name="CancelButton"
+                        Content="Cancelar"
+                        FontSize="17"
+                        FontWeight="SemiBold"
+                        Foreground="#FFFFFF"
+                        Padding="0,16"
+                        Focusable="True"
+                        Cursor="Hand"
+                        Click="CancelButton_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="14">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.9"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Grid>
+
+            <!-- Hints de botones estilo consola -->
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                <TextBlock Text="&#xE000;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#5C6472" VerticalAlignment="Center"/>
+                <TextBlock Text=" &#xE001; " FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#5C6472" VerticalAlignment="Center"/>
+                <TextBlock Text="Elegir" FontSize="13" Foreground="#5C6472" VerticalAlignment="Center" Margin="0,0,22,0"/>
+
+                <Border x:Name="HintAKeycap" Style="{StaticResource HintKeycapStyle}">
+                    <TextBlock x:Name="HintFaceA" Text="A" Style="{StaticResource HintKeyTextStyle}"/>
+                </Border>
+                <TextBlock Text="Confirmar" FontSize="13" Foreground="#5C6472" VerticalAlignment="Center" Margin="8,0,22,0"/>
+
+                <Border x:Name="HintBKeycap" Style="{StaticResource HintKeycapStyle}">
+                    <TextBlock x:Name="HintFaceB" Text="B" Style="{StaticResource HintKeyTextStyle}"/>
+                </Border>
+                <TextBlock Text="Volver" FontSize="13" Foreground="#5C6472" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

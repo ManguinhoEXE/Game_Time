@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameLauncher.Input.SDL\GameLauncher.Input.SDL.csproj" />
+    <ProjectReference Include="..\GameLauncher.Common\GameLauncher.Common.csproj" />
+  </ItemGroup>
+</Project>
