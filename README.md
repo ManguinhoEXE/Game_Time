@@ -4,15 +4,17 @@ Launcher de juegos para Windows con interfaz `WPF`, descubrimiento automático d
 
 ## Estado de Implementación Actual
 - **Sistema de Navegación por Módulos:**  
-  Barra de módulos persistente centrada en la parte superior (Biblioteca · Ajustes) que permanece visible en todas las pantallas; el módulo activo se resalta con el color de acento. Se cambia con `LB`/`RB` o con las teclas `1`–`2`.
+  Barra de módulos persistente centrada en la parte superior (Biblioteca · Discord) que permanece visible en todas las pantallas; el módulo activo se resalta con el color de acento (con indicador verde en vivo cuando estás en un canal de voz de Discord). Se cambia con `LB`/`RB` o con las teclas `1`–`2`.
+- **Integración con Discord Local RPC (`DiscordPage` + Menú Start):**  
+  Conexión directa al cliente local de Discord por Named Pipes (`discord-ipc-0..9`) con autenticación OAuth2 persistida en SQLite (`refresh_token` automático). La vista `DiscordPage` adopta la estética de consola de `HomePage` (estante horizontal virtualizado de servidores con escala + levitación al enfocar, fondo hero atenuado del servidor activo, avatares y logos en squircle casi circular con fallback por defecto de Discord, y renderizado de emojis a color Twemoji vía `EmojiText`). Permite ver **quién está conectado en cada canal antes de entrar y después de unirte** (avatar, apodo y estado `🎙`/`🔇`/`🔕` actualizados en tiempo real vía `VOICE_STATE_*`), **auto-silenciarte** (`SET_VOICE_SETTINGS`), abrir el **mezclador de sala activa** para silenciar localmente a cada participante o ajustar su volumen (`0%–200%` vía `SET_USER_VOICE_SETTINGS`), **organizar y dar prioridad en 2 pasos tanto a servidores como a canales de voz** (pulsar `↕ Ordenar` / `↕ Ordenar servidores`, elegir elemento, pulsar `A` para agarrar, moverlo con `▲▼` o `◀▶`, soltar con `A`, fijar con `★`/`X` y terminar con `✓ Listo` o `B`, todo persistido en SQLite en una lista compacta sin barra/flechas visuales de scroll), unirte o desconectarte 100 % con el mando (`◀ ▶` servidores/volumen, `▲ ▼` canales/participantes, `A` unirse/silenciar, `X` desconectarse rápido, `Y` recargar) y silenciar tu micrófono, ver los integrantes o colgar desde el menú global `Start`.
 - **Rediseño moderno (tema central):** tema unificado en `Themes/Colors.xaml`, `Themes/Brushes.xaml` y `Themes/Styles.xaml` (claves `Brush.*`, `Color.*`, `Shadow.*` y estilos `ModernButtonStyle`, `PrimaryButtonStyle`, etc.). Se eliminó `DarkTheme.xaml` (código muerto).
 - **GameSir Nova Lite Control Mapping:**
-  - **LB/RB (Left / Right Shoulder):** navegación circular entre módulos (Biblioteca → Ajustes).
-  - **A:** confirmar / activar el control enfocado.
+  - **LB/RB (Left / Right Shoulder):** navegación circular entre módulos (Biblioteca ↔ Discord).
+  - **A:** confirmar / activar el control enfocado (lanzar juego o unirse a canal de voz en Discord).
   - **B:** atrás real (historial de navegación); en la raíz de Biblioteca abre el menú global.
-  - **Start (☰):** abre/cierra el menú global; durante una partida abre el diálogo de cierre.
+  - **Start (☰):** abre/cierra el menú global (incluye estado rápido de voz de Discord y opción de desconexión); durante una partida abre el diálogo de cierre / retorno.
   - **View/Share (⧉):** vuelve directo a la Biblioteca desde cualquier pantalla.
-  - **X:** acción contextual (reservado). **Y:** recarga/actualiza la lista actual.
+  - **X:** acción contextual (en Discord: desconectarse al instante del canal de voz actual). **Y:** recarga/actualiza la lista actual.
 
 ## Stack y plataforma
 - `.NET 8` (`net8.0-windows`)
@@ -20,7 +22,7 @@ Launcher de juegos para Windows con interfaz `WPF`, descubrimiento automático d
 - `SQLite` (`Microsoft.Data.Sqlite`)
 - Entrada de gamepad por `XInput` con wrapper en `GameLauncher.Input.SDL`
 - Control de volumen maestro vía Core Audio COM (sin paquetes extra)
-- Control de brillo vía WMI (`WmiMonitorBrightness`) con fallback `dxva2.dll` (DDC/CI)
+- Integración nativa con Discord Desktop vía Named Pipes (`discord-ipc-0..9`) + OAuth2 RPC (`identify`, `rpc`)
 
 ## Estructura de la solución
 La solución `GameLauncher.sln` contiene 7 proyectos:
@@ -83,15 +85,13 @@ La solución `GameLauncher.sln` contiene 7 proyectos:
 - ✅ **Logging sin bloqueos**: `GamepadLogger` estático con buffer en memoria y flush en lote cada 3 s; desactivable
 - ✅ **Navegación con gamepad**: ⬅️ ➡️ para juegos, indicadores `LB/RB` animados, `A` jugar, `B` volver
 - ✅ **START como botón guía durante partida**: abre confirmación de cierre (juegos exe directo) o vuelve al launcher (Steam/Epic), sin filtrar pulsaciones al juego (`SuppressNavigation`)
-- ✅ **Navegación con gamepad en todas las páginas**: `SettingsPage` implementa `IGamepadPage` y recibe comandos semánticos (no teclas simuladas). Los sliders y selectores consumen ◀ ▶ para ajustar su valor; el resto de controles navega con foco circular. El teclado sigue funcionando con `PreviewKeyDown` para caret en campos de texto.
+- ✅ **Navegación con gamepad en todas las páginas**: `DiscordPage` implementa `IGamepadPage` y recibe comandos semánticos (no teclas simuladas). El teclado sigue funcionando con `PreviewKeyDown`, respetando el caret en campos de texto.
 - ✅ **Cursor de selección visible (estilo consola)**: `FocusRingStyle` con resalte translúcido de acento + anillo sobre botones, sliders, checkboxes y listas; los botones escalan 1.05 al recibir foco para que "se sienta" por dónde va la selección
-- ✅ **Biblioteca solo con juegos instalados**: `GameInstallationChecker` valida en disco por fuente (exe en Steam/Ubisoft, carpeta en Epic) y filtra en `FilterJunkGames`; el discovery ahora descarta manifests obsoletos (Epic comprueba `InstallLocation`, Steam comprueba la carpeta `steamapps/common/{installdir}`) y tras cada discovery se limpia la BD de juegos no instalados
+- ✅ **Biblioteca solo con juegos instalados**: `GameInstallationChecker` valida en disco por fuente (exe real en Steam/Ubisoft y carpeta con ejecutables reales en Epic, descartando carpetas residuales vacías o con solo restos de `.egstore`/configuración tras desinstalar como ocurría con Fortnite); `SteamDiscovery` busca ejecutables también en subcarpetas filtrando helpers/crash-handlers (`crashpad_handler`, `UnityCrashHandler`, `dotNetFx`, `vcredist`, etc.), y `LibraryViewModel` + `DiscoveryFactory.DiscoverAllGamesWithStatus` eliminan de SQLite cualquier juego de Steam/Epic/Ubisoft cuyo manifest oficial (`.acf`, `.item` o clave `Uninstall`) haya desaparecido al desinstalar
 - ✅ **Cards sin overlay "JUGAR"**: eliminada la píldora hover; la selección se mantiene con escala + levitación y borde de acento
-- ✅ **Ajustes de sistema (`SettingsPage`)**: control real de **volumen maestro** (slider + silencio + ±5 %) y **brillo** (slider, WMI/dxva2)
-- ✅ **Selector de monitor**: la tarjeta "Pantalla del launcher" permite elegir con ◀ ▶ en qué monitor se proyecta el launcher (`LauncherMonitorIndex` persistido); `MonitorService` enumera monitores por Win32 y mueve/maximiza la ventana al monitor elegido al arrancar y al guardar
-- ✅ **Arte actualizado**: Steam usa `library_600x900_2x.jpg` (600×900 reales; el 1x solo entrega 300×450 y se veía borroso) y `library_hero_2x.jpg` (hasta 3840×1240), con fallback automático a la variante 1x si no existe; Epic resuelve carátula/hero desde su catálogo de tienda (Fortnite y Rocket League ya muestran arte propio)
+- ✅ **Módulo de Ajustes eliminado**: se retiró la página de Ajustes (pantalla del launcher, boost, personalización) por falta de uso; el monitor, sonido de interfaz y color de acento quedan con el último valor guardado en SQLite. `MonitorService` sigue moviendo el launcher al monitor guardado al arrancar.
+- ✅ **Arte actualizado (incluyendo formato SHA-1 de Steam)**: `SteamArtworkResolver` y `DecodedSource` soportan tanto el CDN clásico (`library_600x900_2x.jpg` / `library_hero_2x.jpg`) como el nuevo formato con subcarpetas hash SHA-1 de lanzamientos recientes de Steam (`store_item_assets/steam/apps/{appid}/{sha1}/library_capsule_2x.jpg` y `library_hero_2x.jpg`, p. ej. ROB RUN o Hades II) leyendo `appcache\librarycache\{appid}`, con fallback automático a variante 1x y a la caché local de Steam sin conexión; Epic resuelve carátula/hero desde su catálogo de tienda
 - ✅ **Render nativo por monitor (PerMonitorV2)**: el manifiesto declara DPI awareness por monitor, así Windows ya no estira el bitmap al mover el launcher entre pantallas con escalados distintos (el monitor 4K a 300 % se veía borroso como si fuera 720p). `MonitorService` lee resolución y DPI reales (`GetDpiForMonitor`), y `DisplayMetrics` calcula la escala del Viewbox 1920×1080 para decodificar cada portada/hero exactamente al tamaño físico que ocupa (con tope en la resolución nativa de la imagen), recodificando al cambiar de pantalla o de escalado
-- ✅ **Modo Boost (`SettingsPage`)**: libera recursos cerrando procesos no esenciales (navegadores, mensajería, música...) y prioriza el juego activo a ALTA
 - ✅ Lanzamiento de juegos con manejo especial para launchers (`Steam`/`Epic`)
 - ✅ Persistencia SQLite de juegos, recientes y settings
 - ✅ Resiliencia de retorno estilo Xbox: recuperación del gamepad basada en evento `Activated`
