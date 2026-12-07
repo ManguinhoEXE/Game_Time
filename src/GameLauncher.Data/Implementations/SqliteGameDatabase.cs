@@ -263,6 +263,33 @@ public class SqliteGameDatabase : IGameDatabase
                 case "AccentColor":
                     settings.AccentColor = value ?? LauncherSettings.DefaultAccentColor;
                     break;
+                case "DiscordClientId":
+                    settings.DiscordClientId = value ?? string.Empty;
+                    break;
+                case "DiscordClientSecret":
+                    settings.DiscordClientSecret = value ?? string.Empty;
+                    break;
+                case "DiscordRedirectUri":
+                    settings.DiscordRedirectUri = string.IsNullOrWhiteSpace(value) ? "http://127.0.0.1" : value;
+                    break;
+                case "DiscordAccessToken":
+                    settings.DiscordAccessToken = value ?? string.Empty;
+                    break;
+                case "DiscordRefreshToken":
+                    settings.DiscordRefreshToken = value ?? string.Empty;
+                    break;
+                case "DiscordChannelOrderJson":
+                    settings.DiscordChannelOrderJson = string.IsNullOrWhiteSpace(value) ? "{}" : value;
+                    break;
+                case "DiscordPinnedChannelsJson":
+                    settings.DiscordPinnedChannelsJson = string.IsNullOrWhiteSpace(value) ? "[]" : value;
+                    break;
+                case "DiscordGuildOrderJson":
+                    settings.DiscordGuildOrderJson = string.IsNullOrWhiteSpace(value) ? "[]" : value;
+                    break;
+                case "DiscordPinnedGuildsJson":
+                    settings.DiscordPinnedGuildsJson = string.IsNullOrWhiteSpace(value) ? "[]" : value;
+                    break;
             }
         }
 
@@ -293,6 +320,15 @@ public class SqliteGameDatabase : IGameDatabase
             { "GamepadStickSensitivity", settings.GamepadStickSensitivity.ToString() },
             { "UiSoundsEnabled", settings.UiSoundsEnabled.ToString() },
             { "AccentColor", settings.AccentColor },
+            { "DiscordClientId", settings.DiscordClientId ?? string.Empty },
+            { "DiscordClientSecret", settings.DiscordClientSecret ?? string.Empty },
+            { "DiscordRedirectUri", string.IsNullOrWhiteSpace(settings.DiscordRedirectUri) ? "http://127.0.0.1" : settings.DiscordRedirectUri },
+            { "DiscordAccessToken", settings.DiscordAccessToken ?? string.Empty },
+            { "DiscordRefreshToken", settings.DiscordRefreshToken ?? string.Empty },
+            { "DiscordChannelOrderJson", string.IsNullOrWhiteSpace(settings.DiscordChannelOrderJson) ? "{}" : settings.DiscordChannelOrderJson },
+            { "DiscordPinnedChannelsJson", string.IsNullOrWhiteSpace(settings.DiscordPinnedChannelsJson) ? "[]" : settings.DiscordPinnedChannelsJson },
+            { "DiscordGuildOrderJson", string.IsNullOrWhiteSpace(settings.DiscordGuildOrderJson) ? "[]" : settings.DiscordGuildOrderJson },
+            { "DiscordPinnedGuildsJson", string.IsNullOrWhiteSpace(settings.DiscordPinnedGuildsJson) ? "[]" : settings.DiscordPinnedGuildsJson },
         };
 
         foreach (var pair in pairs)

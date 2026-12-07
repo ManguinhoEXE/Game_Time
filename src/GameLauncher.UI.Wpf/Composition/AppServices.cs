@@ -5,6 +5,7 @@ using GameLauncher.Common.Services;
 using GameLauncher.Data;
 using GameLauncher.Data.Implementations;
 using GameLauncher.Runtime.Implementations;
+using GameLauncher.Runtime.Services;
 using System;
 
 /// <summary>
@@ -19,7 +20,10 @@ internal static class AppServices
 {
     private static Infrastructure? _infra;
 
-    private sealed record Infrastructure(IGameDatabase Database, IGameLauncher Launcher);
+    private sealed record Infrastructure(
+        IGameDatabase Database,
+        IGameLauncher Launcher,
+        IDiscordRpcService Discord);
 
     /// <summary>Inicializa la infraestructura. Lanza si la BD no está disponible.</summary>
     internal static void Initialize()
@@ -35,11 +39,13 @@ internal static class AppServices
             var dbInit = new DatabaseInitializer("GameLauncher.db");
             dbInit.Initialize().GetAwaiter().GetResult();
 
+            var database = new SqliteGameDatabase(dbInit.ConnectionString);
             _infra = new Infrastructure(
-                new SqliteGameDatabase(dbInit.ConnectionString),
-                new GameProcessLauncher());
+                database,
+                new GameProcessLauncher(),
+                new DiscordRpcService(database));
 
-            AppLogger.Info($"[AppServices] Infraestructura lista | Database={Database != null}, Launcher={GameLauncher != null}");
+            AppLogger.Info($"[AppServices] Infraestructura lista | Database={Database != null}, Launcher={GameLauncher != null}, Discord={Discord != null}");
         }
         catch (Exception ex)
         {
@@ -57,6 +63,9 @@ internal static class AppServices
 
     /// <summary>Lanzador de procesos de juego único.</summary>
     internal static IGameLauncher GameLauncher => Infra.Launcher;
+
+    /// <summary>Servicio compartido de integración con Discord Local RPC.</summary>
+    internal static IDiscordRpcService Discord => Infra.Discord;
 
     /// <summary>Compatibilidad con consumidores que esperaban un Task.</summary>
     [Obsolete("La inicialización ahora es síncrona; llame a Initialize() y acceda directo.")]

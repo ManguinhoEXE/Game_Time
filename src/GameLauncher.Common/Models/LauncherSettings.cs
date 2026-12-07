@@ -17,4 +17,17 @@ public class LauncherSettings
     public float GamepadStickSensitivity { get; set; } = 1.0f;
     public bool UiSoundsEnabled { get; set; } = true;
     public string AccentColor { get; set; } = DefaultAccentColor;
+
+    // Integración Discord Local RPC (OAuth2 + IPC)
+    public string DiscordClientId { get; set; } = string.Empty;
+    public string DiscordClientSecret { get; set; } = string.Empty;
+    public string DiscordRedirectUri { get; set; } = "http://127.0.0.1";
+    public string DiscordAccessToken { get; set; } = string.Empty;
+    public string DiscordRefreshToken { get; set; } = string.Empty;
+
+    // Prioridad y orden personalizado de canales y servidores de Discord
+    public string DiscordChannelOrderJson { get; set; } = "{}";
+    public string DiscordPinnedChannelsJson { get; set; } = "[]";
+    public string DiscordGuildOrderJson { get; set; } = "[]";
+    public string DiscordPinnedGuildsJson { get; set; } = "[]";
 }
