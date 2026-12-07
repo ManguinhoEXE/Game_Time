@@ -6,6 +6,7 @@ using GameLauncher.UI.Wpf.Services;
 using GameLauncher.UI.Wpf.Views;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,7 +21,7 @@ namespace GameLauncher.UI.Wpf;
 public partial class MainWindow : Window
 {
     private const int LibraryPageIndex = 0;
-    private const int SettingsPageIndex = 1;
+    private const int DiscordPageIndex = 1;
     private const int ExitPageIndex = 2;
     private const int ModuleCount = 2;
 
@@ -29,7 +30,7 @@ public partial class MainWindow : Window
     private readonly ViewModels.MainViewModel _viewModel;
 
     private HomePage? _homePage;
-    private SettingsPage? _settingsPage;
+    private DiscordPage? _discordPage;
 
     /// <summary>Historial real de navegación: B vuelve por donde se vino.</summary>
     private readonly Stack<int> _navigationHistory = new();
@@ -78,6 +79,17 @@ public partial class MainWindow : Window
 
         _homePage = CreateHomePage();
         NavigateToPageCore(LibraryPageIndex);
+
+        AppServices.Discord.StateChanged += OnGlobalDiscordStateChanged;
+        AppServices.Discord.VoiceStateChanged += OnGlobalDiscordVoiceChanged;
+        AppServices.Discord.VoiceSettingsChanged += OnGlobalDiscordVoiceSettingsChanged;
+
+        // Reconexión silenciosa en segundo plano si ya estaba vinculado antes
+        if (!string.IsNullOrWhiteSpace(settings.DiscordClientId) &&
+            !string.IsNullOrWhiteSpace(settings.DiscordAccessToken))
+        {
+            _ = Task.Run(() => AppServices.Discord.EnsureConnectedAsync(interactiveAuthorize: false));
+        }
 
         Console.WriteLine("[MainWindow] ✅ Cargado completamente");
 
@@ -135,6 +147,11 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        AppServices.Discord.StateChanged -= OnGlobalDiscordStateChanged;
+        AppServices.Discord.VoiceStateChanged -= OnGlobalDiscordVoiceChanged;
+        AppServices.Discord.VoiceSettingsChanged -= OnGlobalDiscordVoiceSettingsChanged;
+        AppServices.Discord.Dispose();
+
         _gamepadInput?.Shutdown();
         _gamepadInput?.Dispose();
 
@@ -460,6 +477,8 @@ public partial class MainWindow : Window
         _lastFocusedBeforeMenu = Keyboard.FocusedElement as UIElement;
         GameHintBar.Visibility = Visibility.Collapsed;
 
+        UpdateMenuDiscordControls();
+        _ = AppServices.Discord.RefreshSelectedVoiceChannelAsync();
         MenuOverlay.Visibility = Visibility.Visible;
 
         var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
@@ -470,12 +489,15 @@ public partial class MainWindow : Window
 
         UISoundService.Play(UiSound.Move);
 
-        // Seleccionar y focusar el primer item del ListBox
+        // Seleccionar y focusar el primer item visible del ListBox
         Dispatcher.BeginInvoke(() =>
         {
-            MenuListBox.SelectedIndex = 0;
-            var firstItem = MenuListBox.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
-            firstItem?.Focus();
+            var firstIndex = GetFirstVisibleMenuIndex();
+            MenuListBox.SelectedIndex = firstIndex;
+            if (firstIndex >= 0)
+            {
+                (MenuListBox.ItemContainerGenerator.ContainerFromIndex(firstIndex) as ListBoxItem)?.Focus();
+            }
         }, DispatcherPriority.Loaded);
     }
 
@@ -540,22 +562,83 @@ public partial class MainWindow : Window
         }
     }
 
+    private int GetFirstVisibleMenuIndex()
+    {
+        for (int i = 0; i < MenuListBox.Items.Count; i++)
+        {
+            if (MenuListBox.Items[i] is ListBoxItem { Visibility: Visibility.Visible })
+                return i;
+        }
+        return -1;
+    }
+
     private void MoveMenuSelection(int delta)
     {
-        var count = MenuListBox.Items.Count;
-        if (count == 0) return;
+        var visibleIndices = new List<int>();
+        for (int i = 0; i < MenuListBox.Items.Count; i++)
+        {
+            if (MenuListBox.Items[i] is ListBoxItem { Visibility: Visibility.Visible })
+            {
+                visibleIndices.Add(i);
+            }
+        }
 
-        var index = Math.Clamp(MenuListBox.SelectedIndex + delta, 0, count - 1);
-        if (index == MenuListBox.SelectedIndex) return;
+        if (visibleIndices.Count == 0) return;
 
-        MenuListBox.SelectedIndex = index;
-        (MenuListBox.ItemContainerGenerator.ContainerFromIndex(index) as ListBoxItem)?.Focus();
+        var currentPos = visibleIndices.IndexOf(MenuListBox.SelectedIndex);
+        if (currentPos < 0) currentPos = 0;
+
+        var nextPos = Math.Clamp(currentPos + delta, 0, visibleIndices.Count - 1);
+        var nextIndex = visibleIndices[nextPos];
+        if (nextIndex == MenuListBox.SelectedIndex) return;
+
+        MenuListBox.SelectedIndex = nextIndex;
+        (MenuListBox.ItemContainerGenerator.ContainerFromIndex(nextIndex) as ListBoxItem)?.Focus();
         UISoundService.Play(UiSound.Move);
     }
 
-    private void ConfirmMenuSelection()
+    private async void ConfirmMenuSelection()
     {
-        if (MenuListBox.SelectedItem is ListBoxItem { Tag: string tag } && int.TryParse(tag, out int index))
+        if (MenuListBox.SelectedItem is not ListBoxItem { Tag: string tag })
+            return;
+
+        if (tag == "disconnect_voice")
+        {
+            var chName = AppServices.Discord.CurrentVoice.ChannelName;
+            var ok = await AppServices.Discord.LeaveVoiceChannelAsync();
+            if (ok)
+            {
+                UISoundService.Play(UiSound.Back);
+                ShowToast($"Desconectado de #{chName ?? "voz"}", ToastType.Info);
+                HideMenu();
+            }
+            else
+            {
+                UISoundService.Play(UiSound.Error);
+                ShowToast(AppServices.Discord.LastError ?? "No se pudo desconectar de Discord.", ToastType.Error);
+            }
+            return;
+        }
+
+        if (tag == "toggle_self_mute")
+        {
+            var targetMute = !AppServices.Discord.IsSelfMuted;
+            var ok = await AppServices.Discord.SetSelfMuteAsync(targetMute);
+            if (ok)
+            {
+                UISoundService.Play(targetMute ? UiSound.Back : UiSound.Select);
+                ShowToast(targetMute ? "Micrófono silenciado" : "Micrófono activado", ToastType.Info);
+                UpdateMenuDiscordControls();
+            }
+            else
+            {
+                UISoundService.Play(UiSound.Error);
+                ShowToast(AppServices.Discord.LastError ?? "No se pudo cambiar el estado del micrófono.", ToastType.Error);
+            }
+            return;
+        }
+
+        if (int.TryParse(tag, out int index))
         {
             UISoundService.Play(UiSound.Select);
             HideMenu();
@@ -567,6 +650,92 @@ public partial class MainWindow : Window
             }
 
             NavigateToPage(index);
+        }
+    }
+
+    private void OnGlobalDiscordStateChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(UpdateMenuDiscordControls);
+    }
+
+    private void OnGlobalDiscordVoiceChanged(object? sender, Common.Models.DiscordVoiceState e)
+    {
+        Dispatcher.InvokeAsync(UpdateMenuDiscordControls);
+    }
+
+    private void OnGlobalDiscordVoiceSettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(UpdateMenuDiscordControls);
+    }
+
+    private void UpdateMenuDiscordControls()
+    {
+        var discord = AppServices.Discord;
+        var voice = discord.CurrentVoice;
+
+        NavDiscordVoiceDot.Visibility = voice.IsInVoice ? Visibility.Visible : Visibility.Collapsed;
+
+        if (discord.State == Common.Models.DiscordConnectionState.Connected)
+        {
+            MenuToggleSelfMuteItem.Visibility = Visibility.Visible;
+            if (discord.IsSelfMuted)
+            {
+                MenuSelfMuteIcon.Text = "🎙";
+                MenuSelfMuteTitle.Text = "Activar mi micrófono";
+                MenuSelfMuteTitle.Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+                MenuSelfMuteSubtitle.Text = "Tu micrófono está silenciado en Discord";
+            }
+            else
+            {
+                MenuSelfMuteIcon.Text = "🔇";
+                MenuSelfMuteTitle.Text = "Silenciar mi micrófono";
+                MenuSelfMuteTitle.Foreground = FindResource("Brush.TextPrimary") as Brush ?? Brushes.White;
+                MenuSelfMuteSubtitle.Text = "Tu micrófono está activo en Discord";
+            }
+        }
+        else
+        {
+            MenuToggleSelfMuteItem.Visibility = Visibility.Collapsed;
+        }
+
+        if (voice.IsInVoice)
+        {
+            MenuDiscordDot.Fill = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+            var serverPart = !string.IsNullOrWhiteSpace(voice.GuildName) ? $" · {voice.GuildName}" : string.Empty;
+            MenuDiscordStatusText.Text = $"🔊 En voz: #{voice.ChannelName ?? "Canal"}{serverPart}";
+            MenuDiscordStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+
+            if (voice.Users.Count > 0)
+            {
+                MenuDiscordUsersText.Text = "En sala: " + string.Join("  ·  ",
+                    voice.Users.Select(u => $"{u.StatusGlyph} {u.DisplayName}"));
+                MenuDiscordUsersText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                MenuDiscordUsersText.Visibility = Visibility.Collapsed;
+            }
+
+            MenuDisconnectVoiceSubtitle.Text = $"Salir de #{voice.ChannelName ?? "voz"}{serverPart}";
+            MenuDisconnectVoiceItem.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MenuDisconnectVoiceItem.Visibility = Visibility.Collapsed;
+            MenuDiscordUsersText.Visibility = Visibility.Collapsed;
+
+            if (discord.State == Common.Models.DiscordConnectionState.Connected)
+            {
+                MenuDiscordDot.Fill = new SolidColorBrush(Color.FromRgb(0x58, 0x65, 0xF2));
+                MenuDiscordStatusText.Text = $"🎧 Discord (@{discord.CurrentUsername ?? "conectado"}) · Sin canal de voz";
+                MenuDiscordStatusText.Foreground = FindResource("Brush.TextSecondary") as Brush ?? Brushes.Gray;
+            }
+            else
+            {
+                MenuDiscordDot.Fill = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
+                MenuDiscordStatusText.Text = "🎧 Discord · Entra a Discord para vincular o elegir canal";
+                MenuDiscordStatusText.Foreground = FindResource("Brush.TextSecondary") as Brush ?? Brushes.Gray;
+            }
         }
     }
 
@@ -604,6 +773,19 @@ public partial class MainWindow : Window
     private void MenuOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         HideMenu();
+    }
+
+    private void MenuCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void MenuListBox_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (MenuListBox.SelectedItem is ListBoxItem)
+        {
+            ConfirmMenuSelection();
+        }
     }
 
     // ── Navegación de páginas / módulos ────────────────────────────
@@ -662,7 +844,7 @@ public partial class MainWindow : Window
 
         Page page = index switch
         {
-            SettingsPageIndex => _settingsPage ??= new SettingsPage(),
+            DiscordPageIndex => _discordPage ??= new DiscordPage(),
             _ => _homePage ??= CreateHomePage()
         };
 
@@ -984,7 +1166,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Números 1-3 = Módulos
+        // Números 1-2 = Módulos
         if (e.Key is Key.D1 or Key.NumPad1)
         {
             NavigateToPage(LibraryPageIndex);
@@ -994,7 +1176,7 @@ public partial class MainWindow : Window
 
         if (e.Key is Key.D2 or Key.NumPad2)
         {
-            NavigateToPage(SettingsPageIndex);
+            NavigateToPage(DiscordPageIndex);
             e.Handled = true;
             return;
         }

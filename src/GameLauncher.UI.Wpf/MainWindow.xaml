@@ -37,9 +37,11 @@
                 </Border>
                 <Border x:Name="NavItem1" CornerRadius="12" Padding="14,7">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="⚙" FontSize="15" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                        <TextBlock x:Name="NavLabel1" Text="Ajustes" FontSize="14" FontWeight="SemiBold"
+                        <TextBlock Text="🎧" FontSize="15" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="NavLabel1" Text="Discord" FontSize="14" FontWeight="SemiBold"
                                    Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="NavDiscordVoiceDot" Width="7" Height="7" Fill="#22C55E"
+                                 VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -54,7 +56,8 @@
             <Border HorizontalAlignment="Center" VerticalAlignment="Center"
                     Background="{StaticResource Brush.Surface}"
                     BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                    CornerRadius="24" Padding="0" MinWidth="420">
+                    CornerRadius="24" Padding="0" MinWidth="460"
+                    MouseLeftButtonDown="MenuCard_MouseLeftButtonDown">
                 <StackPanel>
                     <!-- Cabecera del menú -->
                     <Border Background="{DynamicResource Brush.AccentOverlay}" CornerRadius="24,24,0,0" Padding="28,18">
@@ -67,12 +70,40 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Estado rápido de Discord Voz -->
+                    <Border x:Name="MenuDiscordBanner"
+                            Margin="16,12,16,0" Padding="14,10" CornerRadius="12"
+                            Background="{StaticResource Brush.SurfaceAlt}"
+                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="MenuDiscordDot" Width="8" Height="8" Fill="#6B7280"
+                                         VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="MenuDiscordStatusText"
+                                           Text="Discord · Sin canal de voz activo"
+                                           FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource Brush.TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="390"/>
+                            </StackPanel>
+                            <TextBlock x:Name="MenuDiscordUsersText"
+                                       Text=""
+                                       FontSize="11"
+                                       Foreground="{StaticResource Brush.TextPrimary}"
+                                       Margin="18,5,0,0"
+                                       MaxWidth="390"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Lista de items del menú (ListBox para navegación nativa) -->
                     <ListBox x:Name="MenuListBox"
                              Margin="12,10" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              SelectionChanged="MenuListBox_SelectionChanged"
-                             KeyDown="MenuListBox_KeyDown">
+                             KeyDown="MenuListBox_KeyDown"
+                             MouseLeftButtonUp="MenuListBox_MouseLeftButtonUp">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Background" Value="Transparent"/>
@@ -109,6 +140,24 @@
                                 </Setter>
                             </Style>
                         </ListBox.ItemContainerStyle>
+                        <ListBoxItem x:Name="MenuDisconnectVoiceItem" Tag="disconnect_voice" Focusable="True" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📴" FontSize="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Desconectar del canal de voz" FontSize="16" FontWeight="Bold" Foreground="#F87171"/>
+                                    <TextBlock x:Name="MenuDisconnectVoiceSubtitle" Text="Salir de la llamada actual en Discord" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="MenuToggleSelfMuteItem" Tag="toggle_self_mute" Focusable="True" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="MenuSelfMuteIcon" Text="🔇" FontSize="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="MenuSelfMuteTitle" Text="Silenciar mi micrófono" FontSize="16" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}"/>
+                                    <TextBlock x:Name="MenuSelfMuteSubtitle" Text="Alternar auto-silencio en Discord" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ListBoxItem>
                         <ListBoxItem Tag="0" Focusable="True">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="📚" FontSize="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
@@ -121,10 +170,10 @@
                         </ListBoxItem>
                         <ListBoxItem Tag="1" Focusable="True">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚙" FontSize="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <TextBlock Text="🎧" FontSize="24" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Ajustes" FontSize="16" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}"/>
-                                    <TextBlock Text="Brillo, rendimiento y personalización" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Discord" FontSize="16" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}"/>
+                                    <TextBlock Text="Unirse o cambiar de canal de voz" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <TextBlock Text="▶" FontSize="14" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,0,0"/>
                             </StackPanel>
@@ -288,7 +337,7 @@
                            FontWeight="Black"
                            Foreground="{StaticResource Brush.TextPrimary}"
                            HorizontalAlignment="Center" />
-                <TextBlock Text="BIBLIOTECA · AJUSTES"
+                <TextBlock Text="BIBLIOTECA · DISCORD"
                            FontSize="14"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource Brush.TextSecondary}"
