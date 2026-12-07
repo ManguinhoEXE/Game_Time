@@ -74,10 +74,12 @@ public static class EpicManifestReader
             }
 
             // El juego NO está instalado si la carpeta de instalación no existe
-            // (los manifests pueden quedar obsoletos tras desinstalar)
-            if (string.IsNullOrWhiteSpace(installLocation) || !Directory.Exists(installLocation))
+            // o quedó como carpeta residual sin ejecutables tras desinstalar
+            if (string.IsNullOrWhiteSpace(installLocation) ||
+                !Directory.Exists(installLocation) ||
+                !HasAnyExecutable(installLocation))
             {
-                AppLogger.Debug($"[EpicReader] Manifest obsoleto (no existe '{installLocation}')");
+                AppLogger.Debug($"[EpicReader] Manifest obsoleto o sin binarios ('{installLocation}')");
                 return null;
             }
 
@@ -90,6 +92,19 @@ public static class EpicManifestReader
         {
             AppLogger.Error("[EpicReader] Error parseando manifest", ex);
             return null;
+        }
+    }
+
+    private static bool HasAnyExecutable(string installLocation)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(installLocation, "*.exe", SearchOption.AllDirectories)
+                .Any(path => !path.Contains(@"\.egstore\", StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return false;
         }
     }
 }

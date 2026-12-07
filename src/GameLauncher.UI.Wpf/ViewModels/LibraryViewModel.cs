@@ -68,11 +68,14 @@ public sealed class LibraryViewModel
         try
         {
             // Discovery corre fuera del hilo UI (DiscoveryFactory usa Task.Run + Task.WhenAll)
-            var discovered = await DiscoveryFactory.DiscoverAllGames(
+            var batch = await DiscoveryFactory.DiscoverAllGamesWithStatus(
                 GameSource.Steam,
                 GameSource.Epic,
                 GameSource.Ubisoft
             );
+            var discovered = batch.Games;
+            var discoveredKeys = new HashSet<(GameSource Source, string Id)>(
+                discovered.Select(g => (g.Source, g.Id)));
 
             var existing = (await _database.GetAllGames()).ToList();
 
@@ -101,9 +104,14 @@ public sealed class LibraryViewModel
                 }
             }
 
-            // Limpieza: borrar de la BD los juegos que ya no están instalados
-            // (solo tras el discovery, para no borrar nada que re-añadiría)
-            var installed = existing.Where(GameInstallationChecker.IsInstalled).ToList();
+            // Limpieza: borrar de la BD los juegos desinstalados.
+            // Si la fuente completó su discovery sin errores y el juego ya no tiene
+            // manifest oficial (.acf / .item / registro), se da de baja aunque haya
+            // dejado carpetas residuales en disco (p. ej. Epic Games\Fortnite).
+            var installed = existing.Where(g =>
+                GameInstallationChecker.IsInstalled(g) &&
+                (!batch.SucceededSources.Contains(g.Source) || discoveredKeys.Contains((g.Source, g.Id)))
+            ).ToList();
             var uninstalled = existing.Except(installed).ToList();
 
             foreach (var game in uninstalled)

@@ -8,6 +8,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
+public sealed record DiscoveryBatchResult(
+    IReadOnlyList<GameMetadata> Games,
+    IReadOnlySet<GameSource> SucceededSources);
+
 public class DiscoveryFactory
 {
     public static IGameDiscovery CreateDiscovery(GameSource source) => source switch
@@ -26,27 +30,43 @@ public class DiscoveryFactory
     public static async Task<IReadOnlyList<GameMetadata>> DiscoverAllGames(
         params GameSource[] sources)
     {
+        var batch = await DiscoverAllGamesWithStatus(sources);
+        return batch.Games;
+    }
+
+    /// <summary>
+    /// Igual que <see cref="DiscoverAllGames"/> pero informa qué fuentes completaron
+    /// su escaneo sin excepciones, permitiendo dar de baja juegos cuyos manifests
+    /// oficiales (.acf / .item / registro Uninstall) ya fueron eliminados al desinstalar.
+    /// </summary>
+    public static async Task<DiscoveryBatchResult> DiscoverAllGamesWithStatus(
+        params GameSource[] sources)
+    {
         var tasks = sources
             .Select(source => Task.Run(() => DiscoverSource(source)))
             .ToArray();
 
         var results = await Task.WhenAll(tasks);
 
-        return results.SelectMany(r => r).ToList();
+        var games = results.SelectMany(r => r.Games).ToList();
+        var succeeded = new HashSet<GameSource>(
+            results.Where(r => r.Succeeded).Select(r => r.Source));
+
+        return new DiscoveryBatchResult(games, succeeded);
     }
 
-    private static async Task<IReadOnlyList<GameMetadata>> DiscoverSource(GameSource source)
+    private static async Task<(GameSource Source, IReadOnlyList<GameMetadata> Games, bool Succeeded)> DiscoverSource(GameSource source)
     {
         try
         {
             var discovery = CreateDiscovery(source);
             var games = await discovery.DiscoverInstalledGames();
-            return games?.ToList() ?? new List<GameMetadata>();
+            return (source, games?.ToList() ?? new List<GameMetadata>(), true);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[DiscoveryFactory] ❌ Error descubriendo {source}: {ex.Message}");
-            return new List<GameMetadata>();
+            return (source, new List<GameMetadata>(), false);
         }
     }
 }

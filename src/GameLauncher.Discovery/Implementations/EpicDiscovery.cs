@@ -35,36 +35,29 @@ public class EpicDiscovery : IGameDiscovery
             return games;
         }
 
-        try
-        {
-            var manifestFiles = Directory.GetFiles(manifestsPath, "*.item");
-            AppLogger.Info($"[EpicDiscovery] {manifestFiles.Length} manifests encontrados");
+        var manifestFiles = Directory.GetFiles(manifestsPath, "*.item");
+        AppLogger.Info($"[EpicDiscovery] {manifestFiles.Length} manifests encontrados");
 
-            foreach (var manifestFile in manifestFiles)
+        foreach (var manifestFile in manifestFiles)
+        {
+            var record = await EpicManifestReader.TryParseAsync(manifestFile);
+            if (record == null)
+                continue;
+
+            var thumbnailPath = await _artwork.GetThumbnailAsync(record);
+            var heroPath = await _artwork.GetHeroAsync(record);
+
+            games.Add(new GameMetadata
             {
-                var record = await EpicManifestReader.TryParseAsync(manifestFile);
-                if (record == null)
-                    continue;
-
-                var thumbnailPath = await _artwork.GetThumbnailAsync(record);
-                var heroPath = await _artwork.GetHeroAsync(record);
-
-                games.Add(new GameMetadata
-                {
-                    Id = record.AppName,
-                    Title = record.DisplayName,
-                    Source = GameSource.Epic,
-                    LaunchUri = $"com.epicgames.launcher://apps/{record.AppName}?action=launch&silent=true",
-                    ExecutablePath = record.InstallLocation ?? "",
-                    ThumbnailPath = thumbnailPath,
-                    ArtAssetPath = heroPath,
-                    ThemeColor = GetEpicThemeColor(record.AppName, record.DisplayName),
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Error("[EpicDiscovery] Error en discovery", ex);
+                Id = record.AppName,
+                Title = record.DisplayName,
+                Source = GameSource.Epic,
+                LaunchUri = $"com.epicgames.launcher://apps/{record.AppName}?action=launch&silent=true",
+                ExecutablePath = record.InstallLocation ?? "",
+                ThumbnailPath = thumbnailPath,
+                ArtAssetPath = heroPath,
+                ThemeColor = GetEpicThemeColor(record.AppName, record.DisplayName),
+            });
         }
 
         AppLogger.Info($"[EpicDiscovery] {games.Count} juegos descubiertos");
