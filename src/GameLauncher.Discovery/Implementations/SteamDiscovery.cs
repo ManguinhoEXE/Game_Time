@@ -10,12 +10,34 @@ using System.Threading.Tasks;
 
 public class SteamDiscovery : IGameDiscovery
 {
+    private static readonly string[] HelperExecutableKeywords =
+    {
+        "crashpad_handler",
+        "unitycrashhandler",
+        "crashreportclient",
+        "crs-handler",
+        "dotnetfx",
+        "vcredist",
+        "vc_redist",
+        "dxsetup",
+        "ueprereqsetup",
+        "easyanticheat",
+        "eosbootstrapper",
+        "activationui",
+        "cleanup",
+        "touchup",
+        "eaappinstaller",
+        "overlayinjector",
+        "unins000",
+        "uninstall"
+    };
+
     public GameSource Source => GameSource.Steam;
 
     public async Task<IEnumerable<GameMetadata>> DiscoverInstalledGames()
     {
         var games = new List<GameMetadata>();
-        var steamDir = Path.Combine(
+        var steamDir = SteamArtworkResolver.FindSteamDirectory() ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             "Steam"
         );
@@ -38,38 +60,33 @@ public class SteamDiscovery : IGameDiscovery
             return games;
         }
 
-        try
+        var steamLibraryPaths = ParseVdfLibraryFolders(libraryFoldersFile);
+        if (steamLibraryPaths.Count == 0 && Directory.Exists(steamDir))
+            steamLibraryPaths.Add(steamDir);
+
+        Console.WriteLine($"[SteamDiscovery] Carpetas encontradas: {steamLibraryPaths.Count}");
+
+        foreach (var folderPath in steamLibraryPaths)
         {
-            var steamLibraryPaths = ParseVdfLibraryFolders(libraryFoldersFile);
-            
-            Console.WriteLine($"[SteamDiscovery] Carpetas encontradas: {steamLibraryPaths.Count}");
+            Console.WriteLine($"[SteamDiscovery] Leyendo carpeta: {folderPath}");
 
-            foreach (var folderPath in steamLibraryPaths)
+            var appsDir = Path.Combine(folderPath, "steamapps");
+            if (Directory.Exists(appsDir))
             {
-                Console.WriteLine($"[SteamDiscovery] Leyendo carpeta: {folderPath}");
+                var manifestFiles = Directory.GetFiles(appsDir, "appmanifest_*.acf");
+                Console.WriteLine($"[SteamDiscovery] Manifests encontrados: {manifestFiles.Length}");
 
-                var appsDir = Path.Combine(folderPath, "steamapps");
-                if (Directory.Exists(appsDir))
+                foreach (var manifestFile in manifestFiles)
                 {
-                    var manifestFiles = Directory.GetFiles(appsDir, "appmanifest_*.acf");
-                    Console.WriteLine($"[SteamDiscovery] Manifests encontrados: {manifestFiles.Length}");
-
-                    foreach (var manifestFile in manifestFiles)
-                    {
-                        var game = ParseSteamAppManifest(manifestFile, folderPath);
-                        if (game != null)
-                            games.Add(game);
-                    }
+                    var game = ParseSteamAppManifest(manifestFile, folderPath, steamDir);
+                    if (game != null)
+                        games.Add(game);
                 }
             }
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[SteamDiscovery] ERROR: {ex.Message}");
-        }
 
         Console.WriteLine($"[SteamDiscovery] TOTAL JUEGOS DESCUBIERTOS: {games.Count}");
-        return games;
+        return await Task.FromResult(games);
     }
 
     private List<string> ParseVdfLibraryFolders(string vdfFile)
@@ -107,7 +124,7 @@ public class SteamDiscovery : IGameDiscovery
         return paths;
     }
 
-    private GameMetadata? ParseSteamAppManifest(string filePath, string folderPath)
+    private GameMetadata? ParseSteamAppManifest(string filePath, string folderPath, string steamDir)
     {
         try
         {
@@ -141,7 +158,13 @@ public class SteamDiscovery : IGameDiscovery
                 return null;
             }
 
-            var exePath = FindGameExecutable(folderPath, installdir);
+            var exePath = FindGameExecutable(folderPath, installdir, name);
+            if (string.IsNullOrWhiteSpace(exePath))
+            {
+                Console.WriteLine($"[SteamDiscovery] ❌ IGNORADO: sin ejecutable válido en '{gameDir}'");
+                return null;
+            }
+
             var themeColor = GetSteamThemeColor(appId);
 
             return new GameMetadata
@@ -151,13 +174,8 @@ public class SteamDiscovery : IGameDiscovery
                 Source = GameSource.Steam,
                 LaunchUri = $"steam://launch/{appId}",
                 ExecutablePath = exePath,
-                // 2x = 600×900 reales (el 1x solo entrega 300×450 y se veía
-                // borroso al escalar en pantallas 4K). Si un juego no tiene 2x,
-                // DecodedSource reintenta con la variante 1x.
-                ThumbnailPath = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_600x900_2x.jpg",
-                // Hero oficial actualizado (hasta 3840×1240). page_bg_generated_v6b
-                // era arte heredado y en algunos juegos (p. ej. Overwatch) quedaba desfasado.
-                ArtAssetPath = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_hero_2x.jpg",
+                ThumbnailPath = SteamArtworkResolver.ResolveCover(appId, steamDir),
+                ArtAssetPath = SteamArtworkResolver.ResolveHero(appId, steamDir),
                 ThemeColor = themeColor,
             };
         }
@@ -177,7 +195,7 @@ public class SteamDiscovery : IGameDiscovery
         return $"#{r:X2}{g:X2}{b:X2}";
     }
 
-    private string FindGameExecutable(string folderPath, string installdir)
+    private string FindGameExecutable(string folderPath, string installdir, string gameTitle)
     {
         try
         {
@@ -186,21 +204,67 @@ public class SteamDiscovery : IGameDiscovery
             if (!Directory.Exists(gameDir))
                 return "";
 
-            var exeFiles = Directory.GetFiles(gameDir, "*.exe", SearchOption.TopDirectoryOnly);
-            if (exeFiles.Length > 0)
-            {
-                var mainExe = exeFiles.FirstOrDefault(f => 
-                    f.Contains(installdir, StringComparison.OrdinalIgnoreCase)) ?? exeFiles[0];
-                
-                return mainExe;
-            }
+            // Priorizar ejecutables en la raíz del juego y luego en subcarpetas (p. ej. Hades II / Ship, Binaries/Win64)
+            var topExes = Directory.GetFiles(gameDir, "*.exe", SearchOption.TopDirectoryOnly);
+            var allExes = topExes.Length > 0
+                ? topExes.Concat(Directory.GetFiles(gameDir, "*.exe", SearchOption.AllDirectories)
+                    .Except(topExes, StringComparer.OrdinalIgnoreCase)).ToArray()
+                : Directory.GetFiles(gameDir, "*.exe", SearchOption.AllDirectories);
 
-            return "";
+            if (allExes.Length == 0)
+                return "";
+
+            var candidates = allExes
+                .Where(f => !IsHelperExecutable(Path.GetFileNameWithoutExtension(f)))
+                .ToArray();
+
+            if (candidates.Length == 0)
+                return "";
+
+            var normalizedDir = NormalizeToken(installdir);
+            var normalizedTitle = NormalizeToken(gameTitle);
+
+            // 1. Coincidencia exacta por nombre de ejecutable (no por la ruta completa)
+            var exact = candidates.FirstOrDefault(f =>
+            {
+                var exeToken = NormalizeToken(Path.GetFileNameWithoutExtension(f));
+                return exeToken.Length > 0 &&
+                       (string.Equals(exeToken, normalizedDir, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(exeToken, normalizedTitle, StringComparison.OrdinalIgnoreCase));
+            });
+            if (exact != null)
+                return exact;
+
+            // 2. Coincidencia parcial sobre el nombre del archivo ejecutable
+            var partial = candidates.FirstOrDefault(f =>
+            {
+                var exeName = Path.GetFileNameWithoutExtension(f);
+                var exeToken = NormalizeToken(exeName);
+                return (normalizedDir.Length >= 3 && exeToken.Contains(normalizedDir, StringComparison.OrdinalIgnoreCase)) ||
+                       (normalizedTitle.Length >= 3 && exeToken.Contains(normalizedTitle, StringComparison.OrdinalIgnoreCase)) ||
+                       (exeToken.Length >= 4 && normalizedDir.Contains(exeToken, StringComparison.OrdinalIgnoreCase));
+            });
+            if (partial != null)
+                return partial;
+
+            return candidates[0];
         }
         catch
         {
             return "";
         }
+    }
+
+    private static bool IsHelperExecutable(string exeNameWithoutExtension) =>
+        HelperExecutableKeywords.Any(k =>
+            exeNameWithoutExtension.Contains(k, StringComparison.OrdinalIgnoreCase));
+
+    private static string NormalizeToken(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        return new string(value.Where(char.IsLetterOrDigit).ToArray());
     }
 
     private static string? ExtractValue(string content, string key)

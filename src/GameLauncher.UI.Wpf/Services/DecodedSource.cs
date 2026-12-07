@@ -1,3 +1,4 @@
+using GameLauncher.Discovery.Implementations;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,7 +74,9 @@ public static class DecodedSource
 
     /// <summary>
     /// Resuelve una ruta (local o URL remota) a un archivo LOCAL decodificable.
-    /// Las URL se descargan a la caché si aún no están. Devuelve null si falla.
+    /// Las URL se descargan a la caché si aún no están. Si una URL heredada de Steam
+    /// devuelve 404 (juegos recientes con rutas hash SHA-1) o no hay red, resuelve la
+    /// ruta hash actual o recurre directamente al archivo local de appcache\librarycache.
     /// </summary>
     internal static async Task<string?> ResolveLocalPathAsync(string? path)
     {
@@ -91,8 +94,36 @@ public static class DecodedSource
             }
             catch
             {
-                // Variante 2x inexistente (juegos antiguos): probar la 1x
+                // Variante 2x inexistente o URL antigua: probar siguiente candidato
             }
+        }
+
+        // Respaldo para Steam: si una URL heredada dio 404 (p. ej. caché SQLite previa)
+        // o no hay conexión, intentar la ruta hash actual y finalmente el archivo local de Steam.
+        if (SteamArtworkResolver.TryExtractSteamAppAsset(path, out var appId, out var isHero))
+        {
+            var resolvedSteamUrl = isHero
+                ? SteamArtworkResolver.ResolveHero(appId)
+                : SteamArtworkResolver.ResolveCover(appId);
+
+            if (!string.Equals(resolvedSteamUrl, path, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var candidate in GetCandidates(resolvedSteamUrl))
+                {
+                    try
+                    {
+                        return await DownloadToCacheAsync(candidate).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Si no hay red o no existe _2x, continuar al siguiente respaldo
+                    }
+                }
+            }
+
+            var localSteamCache = SteamArtworkResolver.TryFindLocalCacheFile(appId, isHero);
+            if (!string.IsNullOrWhiteSpace(localSteamCache) && File.Exists(localSteamCache))
+                return localSteamCache;
         }
 
         return null;
@@ -100,15 +131,22 @@ public static class DecodedSource
 
     /// <summary>
     /// Variantes a probar cuando la principal no existe. Steam entrega los
-    /// assets con sufijo "_2x" solo para juegos recientes.
+    /// assets con sufijo "_2x" para resoluciones altas y sin sufijo como 1x.
     /// </summary>
     private static IEnumerable<string> GetCandidates(string url)
     {
         yield return url;
 
-        const string suffix2x = "_2x.jpg";
-        if (url.EndsWith(suffix2x, StringComparison.OrdinalIgnoreCase))
-            yield return string.Concat(url.AsSpan(0, url.Length - suffix2x.Length), ".jpg");
+        const string suffix2xJpg = "_2x.jpg";
+        if (url.EndsWith(suffix2xJpg, StringComparison.OrdinalIgnoreCase))
+        {
+            yield return string.Concat(url.AsSpan(0, url.Length - suffix2xJpg.Length), ".jpg");
+            yield break;
+        }
+
+        const string suffix2xPng = "_2x.png";
+        if (url.EndsWith(suffix2xPng, StringComparison.OrdinalIgnoreCase))
+            yield return string.Concat(url.AsSpan(0, url.Length - suffix2xPng.Length), ".png");
     }
 
     private static bool IsRemote(string path) =>
