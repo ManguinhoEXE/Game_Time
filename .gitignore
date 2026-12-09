@@ -1,6 +1,7 @@
 # Agent & GitHub local folders
 .agents/
 .github/
+.kombai/
 
 # Visual Studio / IDE
 .vs/
