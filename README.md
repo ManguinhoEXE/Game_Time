@@ -4,21 +4,34 @@ Launcher de juegos para Windows con interfaz `WPF`, descubrimiento automático d
 
 ## Estado de Implementación Actual
 - **Sistema de Navegación por Módulos:**  
-  Barra de módulos persistente centrada en la parte superior (Biblioteca · Discord) que permanece visible en todas las pantallas; el módulo activo se resalta con el color de acento (con indicador verde en vivo cuando estás en un canal de voz de Discord). Se cambia con `LB`/`RB` o con las teclas `1`–`2`.
+  Barra de módulos persistente centrada en la parte superior (**Biblioteca · Tienda · Discord**) que permanece visible en todas las pantallas; el módulo activo se resalta con el color de acento (con indicador verde en vivo cuando estás en un canal de voz de Discord). Se cambia con `LB`/`RB` o con las teclas `1`–`3`.
+- **Tiendas Híbridas Steam & Epic Games (`StorePage` + `SteamStoreService` + `EpicStoreService` + `WebView2`):**  
+  Escaparate nativo en WPF diseñado para mando (`GameSir Nova Lite`) con selector de plataforma **🟦 Steam** y **⬛ Epic Games** y paginación fluida:
+  - **Steam:** lee todos los juegos reales de la cuenta local mediante `SteamAppInfoReader` (`appinfo.vdf` binario v27–v29 + `localconfig.vdf` con horas jugadas + `userdata/librarycache`), construyendo recomendaciones **🎯 Para ti** (ponderadas según tus etiquetas más jugadas y excluyendo lo que ya posees), **★ Deseados** en vivo (`IWishlistService` con ofertas primero), **🔥 Grandes ofertas**, **🎮 Con mando** y **📦 Mi Steam** (todos tus juegos por instalar ordenados por horas jugadas), además de buscador unificado y precios en tu moneda regional (`COP`).
+  - **Epic Games:** incluye **🎁 Gratis en Epic** (juegos que Epic está regalando esta semana y próximos regalos vía `freeGamesPromotions`) y **📦 Mi Epic Games** (todos tus juegos en propiedad leídos desde `catcache.bin` y cruzados con los manifests `.item` instalados, listos para jugar o instalar vía `com.epicgames.launcher://`).
+  - **Panel `WebView2` integrado multi-tienda:** sesión/cookies persistentes (`%APPDATA%\GameLauncher\SteamWebView`) para comprar en Steam o reclamar gratis en Epic sin salir del launcher (con scroll por stick/D-Pad, `X` Carrito, `Y` Instalar, `B` Volver e intercepción automática de protocolos `steam://` y `com.epicgames.launcher://`).
 - **Integración con Discord Local RPC (`DiscordPage` + Menú Start):**  
   Conexión directa al cliente local de Discord por Named Pipes (`discord-ipc-0..9`) con autenticación OAuth2 persistida en SQLite (`refresh_token` automático). La vista `DiscordPage` adopta la estética de consola de `HomePage` (estante horizontal virtualizado de servidores con escala + levitación al enfocar, fondo hero atenuado del servidor activo, avatares y logos en squircle casi circular con fallback por defecto de Discord, y renderizado de emojis a color Twemoji vía `EmojiText`). Permite ver **quién está conectado en cada canal antes de entrar y después de unirte** (avatar, apodo y estado `🎙`/`🔇`/`🔕` actualizados en tiempo real vía `VOICE_STATE_*`), **auto-silenciarte** (`SET_VOICE_SETTINGS`), abrir el **mezclador de sala activa** para silenciar localmente a cada participante o ajustar su volumen (`0%–200%` vía `SET_USER_VOICE_SETTINGS`), **organizar y dar prioridad en 2 pasos tanto a servidores como a canales de voz** (pulsar `↕ Ordenar` / `↕ Ordenar servidores`, elegir elemento, pulsar `A` para agarrar, moverlo con `▲▼` o `◀▶`, soltar con `A`, fijar con `★`/`X` y terminar con `✓ Listo` o `B`, todo persistido en SQLite en una lista compacta sin barra/flechas visuales de scroll), unirte o desconectarte 100 % con el mando (`◀ ▶` servidores/volumen, `▲ ▼` canales/participantes, `A` unirse/silenciar, `X` desconectarse rápido, `Y` recargar) y silenciar tu micrófono, ver los integrantes o colgar desde el menú global `Start`.
+- **Estante continuo en Tienda y Discord (rediseño):**  
+  Las dos ventanas heredan la gramática del Home (arte a pantalla completa + objetos en un estante + selección desarrollada debajo) en lugar de parecer formularios.
+  - **Tienda:** carátulas verticales 200×300 en un estante de 8 columnas (`CatalogColumns` en `StorePage`), con foco que escala 1,05 y levita, insignias de propiedad/mando sobre el arte, descuento y precio bajo cada portada; el bloque de selección se desarrolla sobre el hero con visor de capturas, precio COP y acciones, sin ficha encajonada. El panel `WebView2` usa cabecera nativa compacta de una línea.
+  - **Discord:** estante de servidores en squircle de 122 px, canales y mezclador como filas abiertas separadas por una línea de 1 px (sin tarjetas anidadas), nombre del servidor a 40 px y sala activa con el nombre del canal a 30 px.
+  - Nuevos tokens `Brush.Hairline`, `Brush.RowSelected` y `Brush.PanelVeil` en `Themes/Brushes.xaml`.
 - **Rediseño moderno (tema central):** tema unificado en `Themes/Colors.xaml`, `Themes/Brushes.xaml` y `Themes/Styles.xaml` (claves `Brush.*`, `Color.*`, `Shadow.*` y estilos `ModernButtonStyle`, `PrimaryButtonStyle`, etc.). Se eliminó `DarkTheme.xaml` (código muerto).
 - **GameSir Nova Lite Control Mapping:**
-  - **LB/RB (Left / Right Shoulder):** navegación circular entre módulos (Biblioteca ↔ Discord).
-  - **A:** confirmar / activar el control enfocado (lanzar juego o unirse a canal de voz en Discord).
-  - **B:** atrás real (historial de navegación); en la raíz de Biblioteca abre el menú global.
-  - **Start (☰):** abre/cierra el menú global (incluye estado rápido de voz de Discord y opción de desconexión); durante una partida abre el diálogo de cierre / retorno.
+  - **LB/RB (`L1`/`R1`):** navegación circular entre módulos principales (Biblioteca ↔ Tienda ↔ Discord).
+  - **LT/RT (`L2`/`R2` en DualSense 5):** en **Tienda**, recorre de forma continua toda la sub-barra superior de secciones (pasando por las pestañas de **Steam** y continuando hacia las pestañas de **Epic Games**, con indicadores visuales `L2` y `R2` a los lados; dentro del panel `WebView2` navega atrás/adelante).
+  - **A:** confirmar / activar el control enfocado (lanzar juego, **reanudar el juego en curso** bloqueando de nuevo el mando en el launcher, elegir/ejecutar acción en Tienda o unirse a canal de voz en Discord).
+  - **B:** atrás real (historial de navegación / cerrar panel `WebView2` en Tienda); en Discord con partida abierta **vuelve directo al juego y bloquea el mando**; en la raíz de Biblioteca abre el menú global.
+  - **Botón PS / Guía (`K` en diagrama) — pulsación corta:** va directo a **Discord** (superpuesto `Topmost` sobre el juego si estás en partida; si ya estás en Discord durante una partida, vuelve directo al juego y bloquea el mando).
+  - **Botón PS / Guía (`K` en diagrama) — mantener presionado (~0.45 s):** va al **Home de los juegos (Biblioteca)** enfocando el juego activo (`EN JUEGO`) sin cerrarlo para poder reanudarlo con `A`.
+  - **Start / Options (`F` en diagrama):** libre para el juego durante una partida (no saca de la partida); dentro del launcher abre/cierra el menú global.
   - **View/Share (⧉):** vuelve directo a la Biblioteca desde cualquier pantalla.
-  - **X:** acción contextual (en Discord: desconectarse al instante del canal de voz actual). **Y:** recarga/actualiza la lista actual.
+  - **X (`□`):** acción contextual (en **Biblioteca** sobre la tarjeta `● EN JUEGO`: abre la confirmación para **cerrar el juego** directamente desde el Home; en **Tienda**: enfoca buscador o abre Carrito en `WebView2`; en **Discord**: desconectarse al instante del canal de voz actual o fijar `★` en modo ordenamiento). **Y (`△`):** recarga/actualiza la lista actual (en el panel `WebView2` de Tienda lanza la instalación para el juego actual).
 
 ## Stack y plataforma
 - `.NET 8` (`net8.0-windows`)
-- `WPF` (`GameLauncher.UI.Wpf`)
+- `WPF` (`GameLauncher.UI.Wpf`) + `Microsoft.Web.WebView2` (panel híbrido de cuenta/carrito de Steam)
 - `SQLite` (`Microsoft.Data.Sqlite`)
 - Entrada de gamepad por `XInput` con wrapper en `GameLauncher.Input.SDL`
 - Control de volumen maestro vía Core Audio COM (sin paquetes extra)
@@ -39,9 +52,9 @@ La solución `GameLauncher.sln` contiene 7 proyectos:
 1. `MainWindow` inicia input de gamepad y navega a `HomePage`.
 2. `HomePage` inicializa DB (tarea estática compartida), corre discovery en segundo plano (`Steam`, `Epic`, `Ubisoft`) y carga la biblioteca instantáneamente desde caché.
 3. Navegación por teclado/gamepad en vista biblioteca.
-4. `A`/`Enter` lanza juego (con guard anti doble lanzamiento).
-5. Durante la ejecución del juego, el polling sigue activo pero suprimido: solo `Start` llega al launcher para abrir el diálogo de cierre.
-6. Al salir del juego, se restaura el foco y se reactiva la navegación normal.
+4. `A`/`Enter` lanza juego (con guard anti doble lanzamiento) mostrando un **overlay bloqueante de carga** (`INICIANDO PARTIDA · Mando bloqueado para la partida · Espera un momento...`) hasta que la ventana real del juego toma el primer plano.
+5. Durante la ejecución del juego, el polling sigue activo pero suprimido (`SuppressNavigation = true`): el launcher no mueve tarjetas ni lanza juegos en segundo plano, y solo el botón `PS` (`K`) llega al launcher (pulsación corta para superponer Discord, o mantener presionado para volver al Home).
+6. En el Home, la tarjeta activa (`● EN JUEGO`) permite **reanudar con `A`/`✖`** (bloqueando de nuevo el mando en el launcher) o **cerrar el juego directamente con `□`/`X`** (mostrando la pista dinámica en la barra inferior). Si el juego se cierra desde dentro, el watchdog limpia la sesión y restaura el launcher.
 
 ## Estado funcional implementado
 - ✅ **Fase 0 (correcciones críticas)**: kill-list del Modo Boost segura (`ProcessProtection` como única fuente de verdad — nunca mata `svchost`, helpers de Steam/Epic ni antivirus); **confirmación de cierre de juego estilo consola**: durante una partida el polling sigue activo en modo suprimido y `START` abre el diálogo "¿Cerrar el juego?" (A confirma, B cancela; para fuentes Steam/Epic vuelve sin matar nada); base de datos unificada (SettingsPage reutiliza la instancia compartida de HomePage); purga de código muerto (`ListFocusManager`, converters sin uso, bloque experimental del MainViewModel).
