@@ -21,15 +21,17 @@ namespace GameLauncher.UI.Wpf;
 public partial class MainWindow : Window
 {
     private const int LibraryPageIndex = 0;
-    private const int DiscordPageIndex = 1;
-    private const int ExitPageIndex = 2;
-    private const int ModuleCount = 2;
+    private const int StorePageIndex = 1;
+    private const int DiscordPageIndex = 2;
+    private const int ExitPageIndex = 3;
+    private const int ModuleCount = 3;
 
     private IGamepadInput? _gamepadInput;
     private MouseVisibilityManager? _mouseManager;
     private readonly ViewModels.MainViewModel _viewModel;
 
     private HomePage? _homePage;
+    private StorePage? _storePage;
     private DiscordPage? _discordPage;
 
     /// <summary>Historial real de navegación: B vuelve por donde se vino.</summary>
@@ -38,6 +40,7 @@ public partial class MainWindow : Window
     private IGamepadModal? _activeModal;
     private UIElement? _lastFocusedBeforeMenu;
     private bool _isSplashVisible = true;
+    private bool _isDiscordOverlayMode;
 
     /// <summary>Acceso al gamepad para que las páginas lean el tipo de mando.</summary>
     public IGamepadInput? GamepadInput => _gamepadInput;
@@ -54,6 +57,7 @@ public partial class MainWindow : Window
         _viewModel = (ViewModels.MainViewModel)DataContext;
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        Deactivated += MainWindow_Deactivated;
 
         // Con PerMonitorV2 la ventana se repinta al DPI de cada pantalla; hay
         // que recalcular las métricas para re-decodificar el arte a ese tamaño.
@@ -103,7 +107,27 @@ public partial class MainWindow : Window
     {
         var page = new HomePage();
         page.SetGamepadInput(_gamepadInput);
+        page.RunningGameChanged += (_, _) => Dispatcher.InvokeAsync(UpdateInGameUi);
         return page;
+    }
+
+    private async void MainWindow_Deactivated(object? sender, EventArgs e)
+    {
+        if (_homePage?.HasRunningGame != true || _homePage.IsActivelyInGame || _activeModal != null)
+            return;
+
+        // Pequeño margen para que Windows asigne la nueva ventana en primer plano
+        await Task.Delay(180);
+        if (_homePage?.HasRunningGame == true && !_homePage.IsActivelyInGame)
+        {
+            _homePage.CheckReturnedToGameFromOs();
+            if (_homePage.IsActivelyInGame)
+            {
+                _isDiscordOverlayMode = false;
+                Topmost = false;
+                UpdateInGameUi();
+            }
+        }
     }
 
     private void MainWindow_DpiChanged(object sender, DpiChangedEventArgs e)
@@ -171,6 +195,7 @@ public partial class MainWindow : Window
             _gamepadInput.ButtonPressed += OnGamepadButtonPressed;
             _gamepadInput.NavigationRequested += OnGamepadNavigation;
             _gamepadInput.HomeTogglePressed += OnHomeTogglePressed;
+            _gamepadInput.HomeHoldPressed += OnHomeHoldPressed;
 
             _gamepadInput.Initialize();
 
@@ -221,12 +246,14 @@ public partial class MainWindow : Window
 
         HintA.Text = faceA;
         HintB.Text = faceB;
+        HintX.Text = ButtonLabels.GetFaceButton(GamepadButton.X, type);
         HintLB.Text = ButtonLabels.GetShoulder(GamepadButton.LeftShoulder, type);
         HintRB.Text = ButtonLabels.GetShoulder(GamepadButton.RightShoulder, type);
         HintGuide.Text = guideGlyph;
 
         PaintKeycap(HintAKeycap, ControllerVisuals.GetFaceColor(GamepadButton.A, type));
         PaintKeycap(HintBKeycap, ControllerVisuals.GetFaceColor(GamepadButton.B, type));
+        PaintKeycap(HintXKeycap, ControllerVisuals.GetFaceColor(GamepadButton.X, type));
         PaintKeycap(HintLBKeycap, ControllerVisuals.NeutralKey);
         PaintKeycap(HintRBKeycap, ControllerVisuals.NeutralKey);
         PaintKeycap(HintGuideKeycap, guideColor);
@@ -288,6 +315,9 @@ public partial class MainWindow : Window
             case GamepadButton.B:
                 PulseHint(menu ? MenuHintBKeycap : HintBKeycap);
                 break;
+            case GamepadButton.X when !menu && HintContextPanel.Visibility == Visibility.Visible:
+                PulseHint(HintXKeycap);
+                break;
             case GamepadButton.LeftShoulder when !menu:
                 PulseHint(HintLBKeycap);
                 break;
@@ -333,6 +363,9 @@ public partial class MainWindow : Window
             GamepadButton.Y => UiCommand.Refresh,
             GamepadButton.LeftShoulder => UiCommand.PageLeft,
             GamepadButton.RightShoulder => UiCommand.PageRight,
+            GamepadButton.LeftTrigger => UiCommand.TriggerLeft,
+            GamepadButton.RightTrigger => UiCommand.TriggerRight,
+            GamepadButton.Start => UiCommand.Menu,
             _ => null
         };
 
@@ -402,6 +435,12 @@ public partial class MainWindow : Window
                 return true;
 
             case UiCommand.Cancel:
+                // Dar prioridad a sub-modos internos de la página activa (p. ej.
+                // salir de ordenar canales/servidores o de configuración en Discord).
+                if (MainFrame.Content is IGamepadPage cancelPage && cancelPage.HandleCommand(UiCommand.Cancel))
+                {
+                    return true;
+                }
                 return HandleBackRequested();
         }
 
@@ -415,6 +454,15 @@ public partial class MainWindow : Window
 
     private bool HandleBackRequested()
     {
+        // Si estamos en Discord mientras hay una partida abierta (ya sea superpuesto
+        // con Play mantenido o tras navegar desde el Home), B vuelve directo al juego
+        // y vuelve a bloquear el mando en el launcher.
+        if (MainFrame.Content is DiscordPage && _homePage?.HasRunningGame == true)
+        {
+            _ = ResumeActiveGameAsync();
+            return true;
+        }
+
         // En la raíz (Biblioteca) B abre el menú global en lugar de salir.
         if (MainFrame.Content is HomePage)
         {
@@ -426,8 +474,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Start/Guide es el único dueño del botón: en partida abre el diálogo de
-    /// cierre; fuera de partida abre/cierra el menú global.
+    /// Pulsación corta del botón PS / Guide ('K'):
+    /// - Dentro de un juego: superpone el apartado de Discord sobre la partida (Topmost).
+    /// - Si ya estamos en Discord con juego abierto: vuelve directo al juego y bloquea el mando.
+    /// - En cualquier otra vista del launcher: va directo al apartado de Discord.
     /// </summary>
     private void OnHomeTogglePressed(object? sender, EventArgs e)
     {
@@ -446,16 +496,138 @@ public partial class MainWindow : Window
         if (IsMenuOpen)
         {
             HideMenu();
-            return;
         }
 
-        if (_homePage?.IsGameRunning == true)
+        // 1. Estamos dentro del juego -> abrir Discord superpuesto sobre la partida
+        if (_homePage?.IsActivelyInGame == true)
         {
-            _ = _homePage.RequestCloseGameAsync();
+            _isDiscordOverlayMode = true;
+            PulseController(30000, 30000, 110);
+            _homePage.SuspendGameForOverlay();
+            NavigateToPageCore(DiscordPageIndex);
+            GameWindowPlacementService.BringLauncherToFront(this, keepTopmost: true);
+            UISoundService.Play(UiSound.Select);
+            UpdateInGameUi();
             return;
         }
 
-        ShowMenu();
+        // 2. Ya estamos en Discord mientras hay juego abierto -> volver directo al juego
+        if (_homePage?.HasRunningGame == true && MainFrame.Content is DiscordPage)
+        {
+            _ = ResumeActiveGameAsync();
+            return;
+        }
+
+        // 3. Estamos en Home o Tienda (con o sin juego pausado) -> ir directo a Discord
+        if (MainFrame.Content is not DiscordPage)
+        {
+            if (_homePage?.HasRunningGame == true)
+            {
+                _isDiscordOverlayMode = true;
+                NavigateToPage(DiscordPageIndex);
+                GameWindowPlacementService.BringLauncherToFront(this, keepTopmost: true);
+            }
+            else
+            {
+                NavigateToPage(DiscordPageIndex);
+            }
+
+            UISoundService.Play(UiSound.Select);
+            UpdateInGameUi();
+        }
+    }
+
+    /// <summary>
+    /// Dejar presionado el botón PS / Guide ('K' ~0.45 s):
+    /// - Dentro del juego o desde cualquier módulo: va al Home de los juegos (Biblioteca),
+    ///   enfocando el juego activo si hay una partida en curso.
+    /// </summary>
+    private void OnHomeHoldPressed(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => OnHomeHoldPressed(sender, e));
+            return;
+        }
+
+        if (_isSplashVisible || _activeModal != null || InputRoutingSuspended)
+            return;
+
+        _mouseManager?.OnGamepadActivity();
+        PulseHint(IsMenuOpen ? MenuHintGuideKeycap : HintGuideKeycap);
+
+        if (IsMenuOpen)
+        {
+            HideMenu();
+        }
+
+        _isDiscordOverlayMode = false;
+        Topmost = false;
+        PulseController(42000, 20000, 140);
+
+        if (_homePage?.IsActivelyInGame == true)
+        {
+            _navigationHistory.Clear();
+            NavigateToPageCore(LibraryPageIndex);
+            _homePage.SuspendGameToHome();
+            GameWindowPlacementService.BringLauncherToFront(this, keepTopmost: false);
+            UISoundService.Play(UiSound.Back);
+            UpdateInGameUi();
+            return;
+        }
+
+        GoHome();
+        if (_homePage?.HasRunningGame == true)
+        {
+            _homePage.SuspendGameToHome();
+        }
+        UpdateInGameUi();
+    }
+
+    private void PulseController(ushort left, ushort right, int durationMs)
+    {
+        if (_gamepadInput == null)
+            return;
+
+        var idx = ActiveGamepadIndex;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                _gamepadInput.Vibrate(idx, left, right);
+                await Task.Delay(durationMs).ConfigureAwait(false);
+                _gamepadInput.Vibrate(idx, 0, 0);
+            }
+            catch { }
+        });
+    }
+
+    private async Task ResumeActiveGameAsync()
+    {
+        if (_homePage?.HasRunningGame != true)
+            return;
+
+        _isDiscordOverlayMode = false;
+        Topmost = false;
+
+        if (IsMenuOpen)
+        {
+            HideMenu();
+        }
+
+        var resumed = await _homePage.ResumeRunningGameAsync();
+        if (!resumed)
+        {
+            ShowToast("La partida ya se había cerrado.", ToastType.Info);
+        }
+
+        UpdateInGameUi();
+    }
+
+    private void InGameStatusBanner_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _ = ResumeActiveGameAsync();
+        e.Handled = true;
     }
 
     // ── Menú desplegable (Guide/Start) ─────────────────────────────
@@ -477,6 +649,7 @@ public partial class MainWindow : Window
         _lastFocusedBeforeMenu = Keyboard.FocusedElement as UIElement;
         GameHintBar.Visibility = Visibility.Collapsed;
 
+        UpdateMenuGameControls();
         UpdateMenuDiscordControls();
         _ = AppServices.Discord.RefreshSelectedVoiceChannelAsync();
         MenuOverlay.Visibility = Visibility.Visible;
@@ -553,6 +726,7 @@ public partial class MainWindow : Window
                 return true;
 
             case UiCommand.Cancel:
+            case UiCommand.Menu:
                 HideMenu();
                 return true;
 
@@ -601,6 +775,24 @@ public partial class MainWindow : Window
     {
         if (MenuListBox.SelectedItem is not ListBoxItem { Tag: string tag })
             return;
+
+        if (tag == "resume_game")
+        {
+            HideMenu();
+            await ResumeActiveGameAsync();
+            return;
+        }
+
+        if (tag == "close_game")
+        {
+            HideMenu();
+            if (_homePage != null)
+            {
+                await _homePage.RequestCloseGameAsync();
+            }
+            UpdateInGameUi();
+            return;
+        }
 
         if (tag == "disconnect_voice")
         {
@@ -666,6 +858,61 @@ public partial class MainWindow : Window
     private void OnGlobalDiscordVoiceSettingsChanged(object? sender, EventArgs e)
     {
         Dispatcher.InvokeAsync(UpdateMenuDiscordControls);
+    }
+
+    private void UpdateMenuGameControls()
+    {
+        var running = _homePage?.RunningGame;
+        if (running != null)
+        {
+            MenuResumeGameSubtitle.Text = $"Reanudar '{running.Title}' y bloquear el mando en el launcher";
+            MenuCloseGameSubtitle.Text = $"Forzar cierre de '{running.Title}'";
+            MenuResumeGameItem.Visibility = Visibility.Visible;
+            MenuCloseGameItem.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MenuResumeGameItem.Visibility = Visibility.Collapsed;
+            MenuCloseGameItem.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    public void RefreshHints()
+    {
+        UpdateInGameUi();
+    }
+
+    private void UpdateInGameUi()
+    {
+        var running = _homePage?.RunningGame;
+        var suspendedInLauncher = running != null && _homePage?.IsActivelyInGame == false;
+
+        if (running == null)
+        {
+            _isDiscordOverlayMode = false;
+            if (Topmost)
+                Topmost = false;
+        }
+
+        if (suspendedInLauncher && running != null)
+        {
+            InGameStatusTitleText.Text = $"🎮 {running.Title}";
+            InGameStatusHintText.Text = MainFrame.Content is DiscordPage
+                ? "  ·  B o PS para volver al juego"
+                : "  ·  Pulsa A en su tarjeta para reanudar";
+            InGameStatusBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            InGameStatusBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (IsMenuOpen)
+        {
+            UpdateMenuGameControls();
+        }
+
+        UpdateHintBar();
     }
 
     private void UpdateMenuDiscordControls()
@@ -844,15 +1091,23 @@ public partial class MainWindow : Window
 
         Page page = index switch
         {
+            StorePageIndex => _storePage ??= new StorePage(),
             DiscordPageIndex => _discordPage ??= new DiscordPage(),
             _ => _homePage ??= CreateHomePage()
         };
+
+        if (index == LibraryPageIndex && _isDiscordOverlayMode)
+        {
+            // Al pasar a Biblioteca desde el overlay de Discord, desactivar Topmost forzado
+            _isDiscordOverlayMode = false;
+            Topmost = false;
+        }
 
         NavigateTo(page);
         UpdateModuleBar(index);
 
         GameHintBar.Visibility = IsMenuOpen ? Visibility.Collapsed : Visibility.Visible;
-        UpdateHintBar();
+        UpdateInGameUi();
 
         Dispatcher.BeginInvoke(
             new Action(() => (page as IGamepadPage)?.RestoreFocus()),
@@ -887,10 +1142,27 @@ public partial class MainWindow : Window
         UISoundService.Play(UiSound.Back);
     }
 
+    public void LaunchOrFocusGameFromStore(string steamAppId)
+    {
+        NavigateToPage(LibraryPageIndex);
+        if (_homePage != null)
+        {
+            _ = _homePage.FocusAndLaunchByIdAsync(steamAppId);
+        }
+    }
+
+    public async Task RefreshLibraryInBackgroundAsync()
+    {
+        if (_homePage != null)
+        {
+            await _homePage.ReloadLibraryAsync();
+        }
+    }
+
     private void UpdateModuleBar(int activeIndex)
     {
-        var items = new[] { NavItem0, NavItem1 };
-        var labels = new[] { NavLabel0, NavLabel1 };
+        var items = new[] { NavItem0, NavItem1, NavItem2 };
+        var labels = new[] { NavLabel0, NavLabel1, NavLabel2 };
         var activeBackground = FindResource("Brush.AccentOverlay") as Brush;
         var activeForeground = FindResource("Brush.Accent") as Brush;
         var idleForeground = FindResource("Brush.TextSecondary") as Brush;
@@ -909,12 +1181,35 @@ public partial class MainWindow : Window
             return;
         }
 
-        HintBLabel.Text = MainFrame.Content is HomePage ? "Menú" : "Volver";
-        HintGuideLabel.Text = _homePage?.IsGameRunning == true ? "Cerrar juego" : "Menú";
+        var hasRunningGame = _homePage?.HasRunningGame == true;
+        var onDiscord = MainFrame.Content is DiscordPage;
+
+        if (onDiscord && hasRunningGame)
+        {
+            HintBLabel.Text = "Volver al juego";
+            HintGuideLabel.Text = "Volver · Mantener: Home";
+        }
+        else
+        {
+            HintBLabel.Text = MainFrame.Content is HomePage ? "Menú" : "Volver";
+            HintGuideLabel.Text = "Discord · Mantener: Home";
+        }
 
         var focused = Keyboard.FocusedElement as DependencyObject;
         var hint = focused != null ? GamepadHints.FindHint(focused) : string.Empty;
         SetHintActionLabel(hint);
+        UpdateContextHintForFocus(focused);
+    }
+
+    private void UpdateContextHintForFocus(DependencyObject? focused)
+    {
+        bool showCloseRunningHint = MainFrame.Content is HomePage &&
+                                    focused != null &&
+                                    GamepadHints.GetIsRunningGame(focused);
+
+        var vis = showCloseRunningHint ? Visibility.Visible : Visibility.Collapsed;
+        HintContextSeparator.Visibility = vis;
+        HintContextPanel.Visibility = vis;
     }
 
     /// <summary>Cambia la acción de A con un fundido suave (sin saltos secos).</summary>
@@ -951,6 +1246,7 @@ public partial class MainWindow : Window
     {
         var hint = GamepadHints.FindHint(focused);
         SetHintActionLabel(hint);
+        UpdateContextHintForFocus(focused);
     }
 
     private void RestorePageFocus()
@@ -1166,7 +1462,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Números 1-2 = Módulos
+        // Números 1-3 = Módulos (Biblioteca · Tienda · Discord)
         if (e.Key is Key.D1 or Key.NumPad1)
         {
             NavigateToPage(LibraryPageIndex);
@@ -1176,15 +1472,30 @@ public partial class MainWindow : Window
 
         if (e.Key is Key.D2 or Key.NumPad2)
         {
+            NavigateToPage(StorePageIndex);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is Key.D3 or Key.NumPad3)
+        {
             NavigateToPage(DiscordPageIndex);
             e.Handled = true;
             return;
         }
 
-        // M o F2 = Abrir menú
+        // M o F2 = Abrir menú (equivalente a Play corto)
         if (e.Key is Key.M or Key.F2)
         {
-            ToggleMenu();
+            OnHomeTogglePressed(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+
+        // F3 = Superponer Discord / acción de Play mantenido
+        if (e.Key == Key.F3)
+        {
+            OnHomeHoldPressed(this, EventArgs.Empty);
             e.Handled = true;
         }
     }

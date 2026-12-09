@@ -21,6 +21,13 @@
     <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
     <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
 
+    <!-- Separador de fila abierta: define el grupo sin convertirlo en tarjeta -->
+    <SolidColorBrush x:Key="Brush.Hairline" Color="#14FFFFFF" />
+    <!-- Relleno de fila seleccionada/enfocada en listas abiertas (canales, mezclador) -->
+    <SolidColorBrush x:Key="Brush.RowSelected" Color="#263D8BFF" />
+    <!-- Velo de superficie para bandas de contenido sobre arte a pantalla completa -->
+    <SolidColorBrush x:Key="Brush.PanelVeil" Color="#A6131820" />
+
     <!-- Gradiente de acento para elementos destacados -->
     <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="{StaticResource Color.Accent}" Offset="0" />

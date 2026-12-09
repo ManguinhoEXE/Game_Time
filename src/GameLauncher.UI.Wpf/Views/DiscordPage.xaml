@@ -33,22 +33,21 @@
             <Setter Property="IsTabStop" Value="False" />
         </Style>
 
-        <!-- Chip compacto dentro de cada tarjeta de canal: avatar squircle + nombre -->
+        <!-- Chip compacto de participante dentro de la fila de canal -->
         <DataTemplate x:Key="VoiceParticipantCompactChipTemplate">
-            <Border Background="#1FFFFFFF"
-                    BorderBrush="#2EFFFFFF"
+            <Border Background="#1AFFFFFF"
+                    BorderBrush="#24FFFFFF"
                     BorderThickness="1"
-                    CornerRadius="14"
-                    Padding="4,3,9,3"
+                    CornerRadius="10"
+                    Padding="3,2,8,2"
                     Margin="0,4,6,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Grid Width="24" Height="24" Margin="0,0,6,0">
-                        <Border CornerRadius="10" Background="{StaticResource Brush.AccentGradient}">
-                            <TextBlock Text="{Binding Initials}" FontSize="9" FontWeight="Black"
+                    <Grid Width="22" Height="22" Margin="0,0,6,0">
+                        <Border CornerRadius="8" Background="{StaticResource Brush.AccentGradient}">
+                            <TextBlock Text="{Binding Initials}" FontSize="8" FontWeight="Black"
                                        Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <Border CornerRadius="10"
-                                RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border CornerRadius="8" RenderOptions.BitmapScalingMode="HighQuality">
                             <Border.Background>
                                 <ImageBrush Stretch="UniformToFill"
                                             services:DecodedSource.Path="{Binding AvatarUrl}"
@@ -57,18 +56,19 @@
                         </Border>
                     </Grid>
                     <TextBlock services:EmojiText.Text="{Binding DisplayName}"
-                               FontSize="11" FontWeight="SemiBold"
+                               FontSize="10.5" FontWeight="SemiBold"
                                Foreground="{StaticResource Brush.TextPrimary}"
-                               VerticalAlignment="Center" MaxWidth="120"
+                               VerticalAlignment="Center" MaxWidth="110"
                                TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding StatusGlyph}" FontSize="10"
-                               Margin="5,0,0,0" VerticalAlignment="Center"
+                    <TextBlock Text="{Binding StatusGlyph}" FontSize="9"
+                               Margin="4,0,0,0" VerticalAlignment="Center"
                                Visibility="{Binding HasStatusBadge, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Border>
         </DataTemplate>
 
-        <!-- Tile de servidor (mismo lenguaje que las cards del Home) -->
+        <!-- Tile de servidor: squircle sobre el escenario, con el mismo gesto de
+             foco del estante del Home (escala + levitación). -->
         <Style x:Key="DiscordGuildTileStyle" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="True" />
             <Setter Property="Background" Value="Transparent" />
@@ -87,7 +87,7 @@
                                     Grid.Row="1"
                                     Width="122" Height="122"
                                     HorizontalAlignment="Center"
-                                    CornerRadius="14"
+                                    CornerRadius="40"
                                     Background="{StaticResource Brush.Surface}"
                                     BorderBrush="{StaticResource Brush.Border}"
                                     BorderThickness="1"
@@ -100,13 +100,13 @@
                                 </Border.RenderTransform>
 
                                 <Grid>
-                                    <Grid Width="88" Height="88" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Border CornerRadius="36" Background="{StaticResource Brush.AccentGradient}">
-                                            <TextBlock Text="{Binding Initials}" FontSize="28" FontWeight="Black"
+                                    <Grid Width="120" Height="120"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border CornerRadius="40" Background="{StaticResource Brush.AccentGradient}">
+                                            <TextBlock Text="{Binding Initials}" FontSize="32" FontWeight="Black"
                                                        Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <Border CornerRadius="36"
-                                                RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Border CornerRadius="40" RenderOptions.BitmapScalingMode="HighQuality">
                                             <Border.Background>
                                                 <ImageBrush Stretch="UniformToFill"
                                                             services:DecodedSource.Path="{Binding IconUrl}"
@@ -120,7 +120,7 @@
                                             HorizontalAlignment="Right" VerticalAlignment="Top"
                                             Margin="0,8,8,0"
                                             Background="#22C55E"
-                                            BorderBrush="{StaticResource Brush.Surface}" BorderThickness="3"
+                                            BorderBrush="#0E1116" BorderThickness="3"
                                             Visibility="{Binding IsActiveGuild, Converter={StaticResource BoolToVis}}" />
 
                                     <!-- Estrella de prioridad (★) -->
@@ -178,11 +178,11 @@
                             <TextBlock x:Name="GuildName"
                                        Grid.Row="2"
                                        services:EmojiText.Text="{Binding Name}"
-                                       FontSize="13" FontWeight="Bold"
+                                       FontSize="13" FontWeight="SemiBold"
                                        Foreground="{StaticResource Brush.TextSecondary}"
                                        TextAlignment="Center"
                                        TextTrimming="CharacterEllipsis"
-                                       Margin="8,8,8,0" />
+                                       Margin="8,10,8,0" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
@@ -223,92 +223,89 @@
             </Setter>
         </Style>
 
-        <!-- Tarjeta compacta de canal de voz -->
-        <Style x:Key="DiscordChannelCardStyle" TargetType="ListBoxItem">
+        <!-- Canal de voz como fila abierta: sin caja por elemento, separada por una
+             línea de 1 px. El foco y la selección se leen por relleno, no por escala. -->
+        <Style x:Key="DiscordChannelRowStyle" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="True" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Margin" Value="4,0,4,8" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="CardBorder"
-                                Background="{StaticResource Brush.Surface}"
-                                BorderBrush="{StaticResource Brush.Border}"
-                                BorderThickness="1"
-                                CornerRadius="14"
-                                Padding="14,10"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
-                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        <Border x:Name="RowRoot"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="12"
+                                Padding="12,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="1" />
+                                </Grid.RowDefinitions>
+                                <ContentPresenter Grid.Row="0"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                <Border Grid.Row="1" Background="{StaticResource Brush.Hairline}" Margin="0,9,0,0" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="RowRoot" Property="Background" Value="{StaticResource Brush.RowSelected}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.015" Duration="0:0:0.15" />
-                                            <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.015" Duration="0:0:0.15" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15" />
-                                            <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
-                                <Setter TargetName="CardBorder" Property="BorderThickness" Value="2" />
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource Brush.SurfaceHover}" />
+                                <Setter TargetName="RowRoot" Property="Background" Value="{StaticResource Brush.RowSelected}" />
                                 <Setter Property="Panel.ZIndex" Value="1000" />
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsSelected" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="RowRoot" Property="Background" Value="#0FFFFFFF" />
+                            </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- Fila de participante en el mezclador de la sala activa -->
-        <Style x:Key="ParticipantMixerCardStyle" TargetType="ListBoxItem">
+        <!-- Participante del mezclador: fila abierta, misma gramática que los canales -->
+        <Style x:Key="ParticipantMixerRowStyle" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="True" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Margin" Value="2,0,2,10" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="CardBorder"
-                                Background="{StaticResource Brush.SurfaceAlt}"
-                                BorderBrush="{StaticResource Brush.Border}"
-                                BorderThickness="1.5"
-                                CornerRadius="14"
-                                Padding="14,10"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
-                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        <Border x:Name="RowRoot"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="12"
+                                Padding="12,8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="1" />
+                                </Grid.RowDefinitions>
+                                <ContentPresenter Grid.Row="0"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                <Border Grid.Row="1" Background="{StaticResource Brush.Hairline}" Margin="0,7,0,0" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="RowRoot" Property="Background" Value="{StaticResource Brush.RowSelected}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="CardBorder" Property="BorderThickness" Value="2" />
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource Brush.AccentOverlay}" />
+                                <Setter TargetName="RowRoot" Property="Background" Value="{StaticResource Brush.RowSelected}" />
                                 <Setter Property="Panel.ZIndex" Value="1000" />
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsSelected" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="RowRoot" Property="Background" Value="#0FFFFFFF" />
+                            </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -318,7 +315,7 @@
 
     <Grid Background="{StaticResource Brush.Background}">
 
-        <!-- Capa 0: ambiente del servidor seleccionado -->
+        <!-- Capa 0: escenario ambiental del servidor seleccionado -->
         <Grid IsHitTestVisible="False">
             <Image x:Name="GuildHeroImage"
                    Stretch="UniformToFill"
@@ -327,6 +324,25 @@
                    services:DecodedSource.Path=""
                    Source="{Binding RelativeSource={RelativeSource Self}, Path=(services:DecodedSource.Image)}" />
             <Border Background="#990E1116" />
+
+            <!-- Ambiente: dos auroras quietas que dan profundidad sin geometría decorativa -->
+            <Border>
+                <Border.Background>
+                    <RadialGradientBrush Center="0.12,0.04" GradientOrigin="0.12,0.04" RadiusX="0.85" RadiusY="0.75">
+                        <GradientStop Color="#243D8BFF" Offset="0" />
+                        <GradientStop Color="#003D8BFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border>
+                <Border.Background>
+                    <RadialGradientBrush Center="0.92,0.92" GradientOrigin="0.92,0.92" RadiusX="0.7" RadiusY="0.7">
+                        <GradientStop Color="#1F8B5CFF" Offset="0" />
+                        <GradientStop Color="#008B5CFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+
             <Border>
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -338,419 +354,398 @@
             </Border>
         </Grid>
 
-        <Grid Margin="56,76,56,86">
+        <Grid Margin="56,88,56,86">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- ═══════════════════════════════════════════════════════════
-                 CABECERA + ACCIONES GLOBALES
-                 ═══════════════════════════════════════════════════════════ -->
-            <Grid Grid.Row="0" Margin="0,0,0,10">
+            <!-- Barra de estado de la conexión + acciones globales -->
+            <Grid Grid.Row="0" Margin="0,0,0,20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="DISCORD · VOZ" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
-                        <Border x:Name="ConnectionBadge" Background="{StaticResource Brush.Surface}"
-                                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                                CornerRadius="10" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse x:Name="ConnectionDot" Width="8" Height="8" Fill="#6B7280"
-                                         VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock x:Name="ConnectionBadgeText" Text="Sin conectar"
-                                           FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{StaticResource Brush.TextSecondary}" />
-                            </StackPanel>
-                        </Border>
+                <Border x:Name="ConnectionBadge" Grid.Column="0"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Background="#A6171B22"
+                        BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                        CornerRadius="14" Padding="13,7">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="ConnectionDot" Width="8" Height="8" Fill="#6B7280"
+                                 VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock x:Name="ConnectionBadgeText" Text="Sin conectar"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Brush.TextSecondary}" />
                     </StackPanel>
-                    <TextBlock Text="Canales de voz" Style="{StaticResource PageTitleStyle}" Margin="0,2,0,0" />
-                </StackPanel>
+                </Border>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="RefreshDiscordButton"
                             Content="🔄  Actualizar (Y)"
                             Style="{StaticResource ModernButtonStyle}"
-                            Padding="16,11" FontSize="14" Margin="0,0,10,0"
+                            Padding="16,10" FontSize="13.5" Margin="0,0,10,0"
                             Click="RefreshDiscordButton_Click" />
 
                     <Button x:Name="ToggleSetupButton"
                             Content="🔑  Credenciales"
                             Style="{StaticResource ModernButtonStyle}"
-                            Padding="16,11" FontSize="14"
+                            Padding="16,10" FontSize="13.5"
                             Click="ToggleSetupButton_Click" />
                 </StackPanel>
             </Grid>
 
-            <!-- ═══════════════════════════════════════════════════════════
-                 VISTA 1: CONFIGURACIÓN / VINCULACIÓN OAUTH2
-                 ═══════════════════════════════════════════════════════════ -->
-            <Border x:Name="SetupPanel" Grid.Row="1"
-                    Background="{StaticResource Brush.Surface}"
-                    BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                    CornerRadius="18" Padding="36,30"
-                    MaxWidth="940" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Visibility="Collapsed">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <Border Width="54" Height="54" CornerRadius="22" Background="{DynamicResource Brush.AccentOverlay}" Margin="0,0,18,0">
-                            <TextBlock Text="🎧" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Grid Grid.Row="1">
+                <!-- VISTA DE CONFIGURACIÓN / VINCULACIÓN OAUTH2 -->
+                <Border x:Name="SetupPanel"
+                        Background="{StaticResource Brush.Surface}"
+                        BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                        CornerRadius="22" Padding="36,30"
+                        MaxWidth="940" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                            <Border Width="54" Height="54" CornerRadius="20" Background="{DynamicResource Brush.AccentOverlay}" Margin="0,0,18,0">
+                                <TextBlock Text="🎧" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Vincular tu cliente de Discord" FontSize="24" FontWeight="Black" />
+                                <TextBlock Text="Configuración única mediante Discord Local RPC (sin bots en servidores)"
+                                           FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Background="{StaticResource Brush.SurfaceAlt}"
+                                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                                CornerRadius="14" Padding="20,14" Margin="0,0,0,18">
+                            <StackPanel>
+                                <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,6" TextWrapping="Wrap">
+                                    <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">1.</Run>
+                                    <Run Text=" Crea una aplicación gratuita en el Discord Developer Portal." />
+                                </TextBlock>
+                                <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,6" TextWrapping="Wrap">
+                                    <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">2.</Run>
+                                    <Run Text=" En OAuth2 → Redirects, agrega exactamente " />
+                                    <Run FontWeight="Bold" Text="http://127.0.0.1" />
+                                    <Run Text=" y guarda los cambios." />
+                                </TextBlock>
+                                <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap">
+                                    <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">3.</Run>
+                                    <Run Text=" Pega tu Client ID y Client Secret abajo, asegúrate de tener Discord abierto en Windows y pulsa Vincular." />
+                                </TextBlock>
+                            </StackPanel>
                         </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Vincular tu cliente de Discord" FontSize="24" FontWeight="Black" />
-                            <TextBlock Text="Configuración única mediante Discord Local RPC (sin bots en servidores)"
-                                       FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,3,0,0" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                            <Button x:Name="OpenPortalButton"
+                                    Content="🌐  Abrir Developer Portal"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Margin="0,0,12,0"
+                                    Click="OpenPortalButton_Click" />
+                            <Button x:Name="CopyRedirectButton"
+                                    Content="📋  Copiar http://127.0.0.1"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Click="CopyRedirectButton_Click" />
                         </StackPanel>
-                    </StackPanel>
 
-                    <Border Background="{StaticResource Brush.SurfaceAlt}"
-                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                            CornerRadius="14" Padding="20,14" Margin="0,0,0,18">
-                        <StackPanel>
-                            <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,6" TextWrapping="Wrap">
-                                <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">1.</Run>
-                                <Run Text=" Crea una aplicación gratuita en el Discord Developer Portal." />
-                            </TextBlock>
-                            <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,6" TextWrapping="Wrap">
-                                <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">2.</Run>
-                                <Run Text=" En OAuth2 → Redirects, agrega exactamente " />
-                                <Run FontWeight="Bold" Text="http://127.0.0.1" />
-                                <Run Text=" y guarda los cambios." />
-                            </TextBlock>
-                            <TextBlock FontSize="13" Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap">
-                                <Run FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}">3.</Run>
-                                <Run Text=" Pega tu Client ID y Client Secret abajo, asegúrate de tener Discord abierto en Windows y pulsa Vincular." />
-                            </TextBlock>
-                        </StackPanel>
-                    </Border>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                        <Button x:Name="OpenPortalButton"
-                                Content="🌐  Abrir Developer Portal"
-                                Style="{StaticResource ModernButtonStyle}"
-                                Margin="0,0,12,0"
-                                Click="OpenPortalButton_Click" />
-                        <Button x:Name="CopyRedirectButton"
-                                Content="📋  Copiar http://127.0.0.1"
-                                Style="{StaticResource ModernButtonStyle}"
-                                Click="CopyRedirectButton_Click" />
-                    </StackPanel>
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Client ID" FontSize="14" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Foreground="{StaticResource Brush.TextSecondary}" />
-                        <TextBox x:Name="ClientIdTextBox" Grid.Column="1"
-                                 Style="{StaticResource ModernTextBoxStyle}"
-                                 Margin="0,0,10,0" />
-                        <Button x:Name="PasteClientIdButton" Grid.Column="2"
-                                Content="📋 Pegar ID"
-                                Style="{StaticResource ModernButtonStyle}"
-                                Padding="14,10" FontSize="13"
-                                Click="PasteClientIdButton_Click" />
-                    </Grid>
-
-                    <Grid Margin="0,0,0,18">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Client Secret" FontSize="14" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Foreground="{StaticResource Brush.TextSecondary}" />
-                        <PasswordBox x:Name="ClientSecretBox" Grid.Column="1"
-                                     Background="{StaticResource Brush.SurfaceAlt}"
-                                     Foreground="{StaticResource Brush.TextPrimary}"
-                                     BorderBrush="{StaticResource Brush.Border}"
-                                     BorderThickness="1" Padding="14,10" FontSize="14"
-                                     VerticalContentAlignment="Center"
-                                     FocusVisualStyle="{StaticResource FocusRingStyle}"
-                                     Margin="0,0,10,0" />
-                        <Button x:Name="PasteClientSecretButton" Grid.Column="2"
-                                Content="📋 Pegar Secret"
-                                Style="{StaticResource ModernButtonStyle}"
-                                Padding="14,10" FontSize="13"
-                                Click="PasteClientSecretButton_Click" />
-                    </Grid>
-
-                    <Border x:Name="SetupStatusBorder"
-                            Background="#1A3D8BFF" CornerRadius="12" Padding="14,10"
-                            Margin="0,0,0,18" Visibility="Collapsed">
-                        <TextBlock x:Name="SetupStatusText" FontSize="13" TextWrapping="Wrap"
-                                   Foreground="{StaticResource Brush.TextPrimary}" />
-                    </Border>
-
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="ConnectDiscordButton"
-                                Content="🔗  Vincular con Discord"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Padding="24,13" FontSize="15" Margin="0,0,12,0"
-                                Click="ConnectDiscordButton_Click" />
-                        <Button x:Name="CancelSetupButton"
-                                Content="Volver a canales"
-                                Style="{StaticResource ModernButtonStyle}"
-                                Padding="20,13" FontSize="15"
-                                Visibility="Collapsed"
-                                Click="CancelSetupButton_Click" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <!-- ═══════════════════════════════════════════════════════════
-                 VISTA 2: ESTANTE DE SERVIDORES + CANALES + MEZCLADOR DE VOZ
-                 ═══════════════════════════════════════════════════════════ -->
-            <Grid x:Name="VoiceBrowserGrid" Grid.Row="1">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <!-- Etiqueta del estante + botón para ordenar servidores -->
-                <Grid Grid.Row="0" Margin="4,0,4,2">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="SERVIDORES" FontSize="12" FontWeight="Bold"
-                                   Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="GuildCountText" Text="0" FontSize="12" FontWeight="Bold"
-                                   Foreground="{DynamicResource Brush.Accent}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="GuildReorderHintText" Text="" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="#FBBF24" Margin="14,0,0,0" VerticalAlignment="Center"
-                                   Visibility="Collapsed" />
-                    </StackPanel>
-
-                    <Button x:Name="ReorderGuildsButton"
-                            Content="↕  Ordenar servidores"
-                            Style="{StaticResource ModernButtonStyle}"
-                            HorizontalAlignment="Right"
-                            Padding="12,5" FontSize="12"
-                            Click="ReorderGuildsButton_Click" />
-                </Grid>
-
-                <!-- Estante horizontal de servidores (estilo Home) -->
-                <Grid Grid.Row="1" Margin="0,0,0,14">
-                    <ListBox x:Name="GuildsListBox"
-                             Background="Transparent" BorderThickness="0"
-                             ItemContainerStyle="{StaticResource DiscordGuildTileStyle}"
-                             Focusable="False"
-                             VirtualizingPanel.IsVirtualizing="True"
-                             VirtualizingPanel.VirtualizationMode="Recycling"
-                             VirtualizingPanel.ScrollUnit="Pixel"
-                             ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                             SelectionChanged="GuildsListBox_SelectionChanged"
-                             PreviewMouseWheel="GuildsListBox_PreviewMouseWheel"
-                             MouseDoubleClick="GuildsListBox_MouseDoubleClick">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                    </ListBox>
-
-                    <TextBlock x:Name="EmptyGuildsText"
-                               Text="Cargando servidores..."
-                               FontSize="14" Foreground="{StaticResource Brush.TextSecondary}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Visibility="Collapsed" />
-                </Grid>
-
-                <!-- Zona inferior dividida en 2 columnas -->
-                <Grid Grid.Row="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="660" />
-                        <ColumnDefinition Width="22" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- ───────────────────────────────────────────────────
-                         COLUMNA IZQUIERDA: CANALES DE VOZ COMPACTOS (SIN SCROLLBAR VISUAL)
-                         ─────────────────────────────────────────────────── -->
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0" Margin="4,0,4,10">
+                        <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock x:Name="SelectedGuildTitle"
-                                           FontSize="20" FontWeight="Black"
-                                           Foreground="{StaticResource Brush.TextPrimary}"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="SelectedGuildSubtitle"
-                                           Text="◀ ▶ servidores · ▲ ▼ canales · A unirte"
-                                           FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0" />
-                            </StackPanel>
-
-                            <Button x:Name="ReorderModeButton" Grid.Column="1"
-                                    Content="↕  Ordenar"
+                            <TextBlock Grid.Column="0" Text="Client ID" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="{StaticResource Brush.TextSecondary}" />
+                            <TextBox x:Name="ClientIdTextBox" Grid.Column="1"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     Margin="0,0,10,0" />
+                            <Button x:Name="PasteClientIdButton" Grid.Column="2"
+                                    Content="📋 Pegar ID"
                                     Style="{StaticResource ModernButtonStyle}"
-                                    Padding="14,8" FontSize="13"
-                                    VerticalAlignment="Center"
-                                    Click="ReorderModeButton_Click" />
+                                    Padding="14,10" FontSize="13"
+                                    Click="PasteClientIdButton_Click" />
                         </Grid>
 
-                        <ListBox x:Name="ChannelsListBox" Grid.Row="1"
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Client Secret" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="{StaticResource Brush.TextSecondary}" />
+                            <PasswordBox x:Name="ClientSecretBox" Grid.Column="1"
+                                         Background="{StaticResource Brush.SurfaceAlt}"
+                                         Foreground="{StaticResource Brush.TextPrimary}"
+                                         BorderBrush="{StaticResource Brush.Border}"
+                                         BorderThickness="1" Padding="14,10" FontSize="14"
+                                         VerticalContentAlignment="Center"
+                                         FocusVisualStyle="{StaticResource FocusRingStyle}"
+                                         Margin="0,0,10,0" />
+                            <Button x:Name="PasteClientSecretButton" Grid.Column="2"
+                                    Content="📋 Pegar Secret"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Padding="14,10" FontSize="13"
+                                    Click="PasteClientSecretButton_Click" />
+                        </Grid>
+
+                        <Border x:Name="SetupStatusBorder"
+                                Background="#1A3D8BFF" CornerRadius="12" Padding="14,10"
+                                Margin="0,0,0,18" Visibility="Collapsed">
+                            <TextBlock x:Name="SetupStatusText" FontSize="13" TextWrapping="Wrap"
+                                       Foreground="{StaticResource Brush.TextPrimary}" />
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="ConnectDiscordButton"
+                                    Content="🔗  Vincular con Discord"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Padding="24,13" FontSize="15" Margin="0,0,12,0"
+                                    Click="ConnectDiscordButton_Click" />
+                            <Button x:Name="CancelSetupButton"
+                                    Content="Volver a canales"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Padding="20,13" FontSize="15"
+                                    Visibility="Collapsed"
+                                    Click="CancelSetupButton_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- VISTA 2: ESTANTE DE SERVIDORES + CANALES + SALA ACTIVA -->
+                <Grid x:Name="VoiceBrowserGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Estante horizontal de servidores, sin etiqueta: el nombre del
+                         servidor seleccionado hace de título más abajo -->
+                    <Grid Grid.Row="0" Margin="0,0,0,18">
+                        <ListBox x:Name="GuildsListBox"
                                  Background="Transparent" BorderThickness="0"
-                                 ItemContainerStyle="{StaticResource DiscordChannelCardStyle}"
+                                 Margin="0,0,210,0"
+                                 ItemContainerStyle="{StaticResource DiscordGuildTileStyle}"
                                  Focusable="False"
-                                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 ScrollViewer.CanContentScroll="False"
-                                 SelectionChanged="ChannelsListBox_SelectionChanged"
-                                 MouseDoubleClick="ChannelsListBox_MouseDoubleClick">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <Border Grid.Column="0" Width="38" Height="38" CornerRadius="16"
-                                                    Background="{DynamicResource Brush.AccentOverlay}"
-                                                    Margin="0,0,12,0" VerticalAlignment="Center">
-                                                <TextBlock services:EmojiText.Text="{Binding IconGlyph}" FontSize="17"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="★ " FontSize="13" FontWeight="Bold"
-                                                               Foreground="#FBBF24" VerticalAlignment="Center"
-                                                               Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}" />
-                                                    <TextBlock services:EmojiText.Text="{Binding Name}"
-                                                               FontSize="15" FontWeight="Bold"
-                                                               Foreground="{StaticResource Brush.TextPrimary}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <TextBlock Text="{Binding Subtitle}" FontSize="11"
-                                                           Foreground="{StaticResource Brush.TextSecondary}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <!-- Indicador 2 pasos en modo ordenar con mando -->
-                                                <Border Background="#33F59E0B"
-                                                        BorderBrush="#F59E0B" BorderThickness="1.5"
-                                                        CornerRadius="10" Padding="9,3" Margin="0,0,6,0"
-                                                        Visibility="{Binding ShowGrabbedHint, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="↕ MOVIENDO · A soltar" FontSize="11" FontWeight="Black" Foreground="#FBBF24" />
-                                                </Border>
-
-                                                <Border Background="{DynamicResource Brush.AccentOverlay}"
-                                                        BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
-                                                        CornerRadius="10" Padding="9,3" Margin="0,0,6,0"
-                                                        Visibility="{Binding ShowPickHint, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="A elegir para mover" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
-                                                </Border>
-
-                                                <Border Background="{DynamicResource Brush.AccentOverlay}"
-                                                        BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
-                                                        CornerRadius="10" Padding="8,3" Margin="0,0,6,0"
-                                                        Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="{Binding OccupancyBadge}" FontSize="11" FontWeight="Bold"
-                                                               Foreground="{StaticResource Brush.TextPrimary}" />
-                                                </Border>
-
-                                                <Border Background="#2622C55E"
-                                                        BorderBrush="#22C55E" BorderThickness="1"
-                                                        CornerRadius="10" Padding="9,3" Margin="0,0,6,0"
-                                                        Visibility="{Binding IsConnectedHere, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="EN VOZ" FontSize="10" FontWeight="Black" Foreground="#4ADE80" />
-                                                </Border>
-
-                                                <!-- Botones compactos de prioridad / orden (ratón) -->
-                                                <Button Content="★"
-                                                        Tag="{Binding Id}"
-                                                        ToolTip="Dar / quitar prioridad (fijar arriba)"
-                                                        Margin="0,0,4,0"
-                                                        Click="PinChannelButton_Click">
-                                                    <Button.Style>
-                                                        <Style TargetType="Button" BasedOn="{StaticResource CompactIconButtonStyle}">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                                                    <Setter Property="Foreground" Value="#FBBF24" />
-                                                                    <Setter Property="BorderBrush" Value="#FBBF24" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Button.Style>
-                                                </Button>
-                                                <Button Content="▲"
-                                                        Tag="{Binding Id}"
-                                                        Style="{StaticResource CompactIconButtonStyle}"
-                                                        ToolTip="Subir prioridad"
-                                                        Margin="0,0,4,0"
-                                                        Click="MoveChannelUpButton_Click" />
-                                                <Button Content="▼"
-                                                        Tag="{Binding Id}"
-                                                        Style="{StaticResource CompactIconButtonStyle}"
-                                                        ToolTip="Bajar prioridad"
-                                                        Click="MoveChannelDownButton_Click" />
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <ItemsControl ItemsSource="{Binding Participants}"
-                                                      ItemTemplate="{StaticResource VoiceParticipantCompactChipTemplate}"
-                                                      Margin="50,2,0,0"
-                                                      Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVis}}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel Orientation="Horizontal" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                 SelectionChanged="GuildsListBox_SelectionChanged"
+                                 PreviewMouseWheel="GuildsListBox_PreviewMouseWheel"
+                                 MouseDoubleClick="GuildsListBox_MouseDoubleClick">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
                         </ListBox>
 
-                        <TextBlock x:Name="EmptyChannelsText" Grid.Row="1"
-                                   Text="Este servidor no tiene canales de voz visibles."
-                                   FontSize="15" Foreground="{StaticResource Brush.TextSecondary}"
+                        <TextBlock x:Name="EmptyGuildsText"
+                                   Text="Cargando servidores..."
+                                   FontSize="14" Foreground="{StaticResource Brush.TextSecondary}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="Collapsed" />
+
+                        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,0,0">
+                            <TextBlock x:Name="GuildCountText" Text="0"
+                                       FontSize="12" FontWeight="Bold"
+                                       Foreground="{StaticResource Brush.TextDisabled}"
+                                       HorizontalAlignment="Right" Margin="0,0,2,8" />
+                            <Button x:Name="ReorderGuildsButton"
+                                    Content="↕  Ordenar servidores"
+                                    Style="{StaticResource ModernButtonStyle}"
+                                    Padding="12,6" FontSize="12"
+                                    Click="ReorderGuildsButton_Click" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="GuildReorderHintText" Text=""
+                                   FontSize="11" FontWeight="SemiBold"
+                                   Foreground="#FBBF24" Margin="0,0,0,0"
+                                   HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                    Visibility="Collapsed" />
                     </Grid>
 
-                    <!-- ───────────────────────────────────────────────────
-                         COLUMNA DERECHA: SALA ACTIVA Y MEZCLADOR DE PARTICIPANTES
-                         ─────────────────────────────────────────────────── -->
-                    <Border Grid.Column="2"
-                            Background="{StaticResource Brush.Surface}"
-                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                            CornerRadius="18" Padding="22,18">
-                        <Grid>
+                    <!-- Cuerpo: canales (izquierda) y sala activa (derecha) -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1000" />
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- ─────────── CANALES DE VOZ ─────────── -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SelectedGuildTitle"
+                                               FontSize="40" FontWeight="Black"
+                                               Foreground="{StaticResource Brush.TextPrimary}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SelectedGuildSubtitle"
+                                               Text="◀ ▶ servidores · ▲ ▼ canales · A unirte"
+                                               FontSize="12.5" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,6,0,0" />
+                                </StackPanel>
+
+                                <Button x:Name="ReorderModeButton" Grid.Column="1"
+                                        Content="↕  Ordenar"
+                                        Style="{StaticResource ModernButtonStyle}"
+                                        Padding="14,8" FontSize="13"
+                                        VerticalAlignment="Center"
+                                        Click="ReorderModeButton_Click" />
+                            </Grid>
+
+                            <ListBox x:Name="ChannelsListBox" Grid.Row="1"
+                                     Background="Transparent" BorderThickness="0"
+                                     ItemContainerStyle="{StaticResource DiscordChannelRowStyle}"
+                                     Focusable="False"
+                                     ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="False"
+                                     SelectionChanged="ChannelsListBox_SelectionChanged"
+                                     MouseDoubleClick="ChannelsListBox_MouseDoubleClick">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="12"
+                                                        Background="{DynamicResource Brush.AccentOverlay}"
+                                                        Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock services:EmojiText.Text="{Binding IconGlyph}" FontSize="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="★ " FontSize="12" FontWeight="Bold"
+                                                                   Foreground="#FBBF24" VerticalAlignment="Center"
+                                                                   Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}" />
+                                                        <TextBlock services:EmojiText.Text="{Binding Name}"
+                                                                   FontSize="15.5" FontWeight="Bold"
+                                                                   Foreground="{StaticResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Subtitle}" FontSize="11.5"
+                                                               Foreground="{StaticResource Brush.TextSecondary}"
+                                                               Margin="0,3,0,0"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Background="#33F59E0B"
+                                                            BorderBrush="#F59E0B" BorderThickness="1"
+                                                            CornerRadius="8" Padding="8,3" Margin="0,0,6,0"
+                                                            Visibility="{Binding ShowGrabbedHint, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="↕ MOVIENDO · A soltar" FontSize="10.5" FontWeight="Black" Foreground="#FBBF24" />
+                                                    </Border>
+
+                                                    <Border Background="{DynamicResource Brush.AccentOverlay}"
+                                                            BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
+                                                            CornerRadius="8" Padding="8,3" Margin="0,0,6,0"
+                                                            Visibility="{Binding ShowPickHint, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="A elegir para mover" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                                    </Border>
+
+                                                    <Border Background="#1AFFFFFF"
+                                                            BorderBrush="#24FFFFFF" BorderThickness="1"
+                                                            CornerRadius="8" Padding="8,3" Margin="0,0,6,0"
+                                                            Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="{Binding OccupancyBadge}" FontSize="11" FontWeight="Bold"
+                                                                   Foreground="{StaticResource Brush.TextPrimary}" />
+                                                    </Border>
+
+                                                    <Border Background="#2622C55E"
+                                                            BorderBrush="#22C55E" BorderThickness="1"
+                                                            CornerRadius="8" Padding="8,3" Margin="0,0,6,0"
+                                                            Visibility="{Binding IsConnectedHere, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="EN VOZ" FontSize="10" FontWeight="Black" Foreground="#4ADE80" />
+                                                    </Border>
+
+                                                    <Button Content="★"
+                                                            Tag="{Binding Id}"
+                                                            ToolTip="Dar / quitar prioridad (fijar arriba)"
+                                                            Margin="0,0,4,0"
+                                                            Click="PinChannelButton_Click">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource CompactIconButtonStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#FBBF24" />
+                                                                        <Setter Property="BorderBrush" Value="#FBBF24" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                    <Button Content="▲"
+                                                            Tag="{Binding Id}"
+                                                            Style="{StaticResource CompactIconButtonStyle}"
+                                                            ToolTip="Subir prioridad"
+                                                            Margin="0,0,4,0"
+                                                            Click="MoveChannelUpButton_Click" />
+                                                    <Button Content="▼"
+                                                            Tag="{Binding Id}"
+                                                            Style="{StaticResource CompactIconButtonStyle}"
+                                                            ToolTip="Bajar prioridad"
+                                                            Click="MoveChannelDownButton_Click" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <ItemsControl ItemsSource="{Binding Participants}"
+                                                          ItemTemplate="{StaticResource VoiceParticipantCompactChipTemplate}"
+                                                          Margin="46,4,0,0"
+                                                          Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVis}}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <TextBlock x:Name="EmptyChannelsText" Grid.Row="1"
+                                       Text="Este servidor no tiene canales de voz visibles."
+                                       FontSize="15" Foreground="{StaticResource Brush.TextSecondary}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="Collapsed" />
+                        </Grid>
+
+                        <!-- ─────────── SALA ACTIVA Y MEZCLADOR ─────────── -->
+                        <Grid Grid.Column="2">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <!-- Cabecera de voz + botones Silenciarme y Salir -->
-                            <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="ActiveVoiceStatusDot" Width="8" Height="8" Fill="#6B7280"
                                                  VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -760,13 +755,13 @@
                                     </StackPanel>
                                     <TextBlock x:Name="ActiveVoiceChannelText"
                                                Text="Ningún canal conectado"
-                                               FontSize="19" FontWeight="Black"
+                                               FontSize="30" FontWeight="Black"
                                                Foreground="{StaticResource Brush.TextPrimary}"
-                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                                     <TextBlock x:Name="ActiveVoiceGuildText"
                                                Text="Puedes silenciar tu micrófono o unirte desde la izquierda"
-                                               FontSize="12" Foreground="{StaticResource Brush.TextSecondary}"
-                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               FontSize="12.5" Foreground="{StaticResource Brush.TextSecondary}"
+                                               TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -777,8 +772,10 @@
                                             Click="SelfMuteButton_Click" />
                                     <Button x:Name="DisconnectVoiceButton"
                                             Content="📴  Salir (X)"
-                                            Style="{StaticResource DangerButtonStyle}"
+                                            Style="{StaticResource ModernButtonStyle}"
                                             Padding="14,9" FontSize="13"
+                                            BorderBrush="#7AFF5C5C"
+                                            Foreground="#FF9A9A"
                                             Visibility="Collapsed"
                                             Click="DisconnectVoiceButton_Click" />
                                 </StackPanel>
@@ -786,25 +783,23 @@
 
                             <TextBlock x:Name="MixerHintText" Grid.Row="1"
                                        Text="▲▼ Persona · ◀▶ Volumen · A Silenciar · ▲ arriba para volver"
-                                       FontSize="11" Foreground="{StaticResource Brush.TextSecondary}"
-                                       Margin="0,0,0,12" />
+                                       FontSize="11" Foreground="{StaticResource Brush.TextDisabled}"
+                                       Margin="0,0,0,8" />
 
-                            <!-- Mensaje cuando no hay llamada activa -->
                             <StackPanel x:Name="NoActiveCallPanel" Grid.Row="2"
                                         VerticalAlignment="Center" HorizontalAlignment="Center"
                                         Margin="24">
-                                <TextBlock Text="🎧" FontSize="42" HorizontalAlignment="Center" Margin="0,0,0,10" Opacity="0.7" />
+                                <TextBlock Text="🎧" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10" Opacity="0.6" />
                                 <TextBlock Text="No estás en un canal de voz" FontSize="16" FontWeight="Bold"
                                            HorizontalAlignment="Center" Foreground="{StaticResource Brush.TextPrimary}" />
                                 <TextBlock Text="Elige un canal a la izquierda y pulsa A para entrar. Aquí podrás silenciar o ajustar el volumen de cada persona."
                                            FontSize="12" Foreground="{StaticResource Brush.TextSecondary}"
-                                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" Margin="0,6,0,0" />
+                                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" Margin="0,6,0,0" />
                             </StackPanel>
 
-                            <!-- Lista de participantes con volumen 0-200% y silencio individual -->
                             <ListBox x:Name="ParticipantsListBox" Grid.Row="2"
                                      Background="Transparent" BorderThickness="0"
-                                     ItemContainerStyle="{StaticResource ParticipantMixerCardStyle}"
+                                     ItemContainerStyle="{StaticResource ParticipantMixerRowStyle}"
                                      Focusable="False"
                                      ScrollViewer.VerticalScrollBarVisibility="Hidden"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -821,12 +816,11 @@
 
                                             <!-- Avatar squircle -->
                                             <Grid Grid.Column="0" Width="44" Height="44" Margin="0,0,12,0" VerticalAlignment="Center">
-                                                <Border CornerRadius="18" Background="{StaticResource Brush.AccentGradient}">
+                                                <Border CornerRadius="16" Background="{StaticResource Brush.AccentGradient}">
                                                     <TextBlock Text="{Binding Initials}" FontSize="15" FontWeight="Black"
                                                                Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
-                                                <Border CornerRadius="18"
-                                                        BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1.5"
+                                                <Border CornerRadius="16"
                                                         RenderOptions.BitmapScalingMode="HighQuality">
                                                     <Border.Background>
                                                         <ImageBrush Stretch="UniformToFill"
@@ -849,7 +843,7 @@
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock services:EmojiText.Text="{Binding DisplayName}"
-                                                               FontSize="14" FontWeight="Bold"
+                                                               FontSize="14.5" FontWeight="Bold"
                                                                Foreground="{StaticResource Brush.TextPrimary}"
                                                                TextTrimming="CharacterEllipsis" MaxWidth="200" />
                                                     <Border Background="{DynamicResource Brush.AccentOverlay}"
@@ -926,7 +920,7 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                         </Grid>
-                    </Border>
+                    </Grid>
                 </Grid>
             </Grid>
         </Grid>
