@@ -4,6 +4,7 @@ using GameLauncher.Common.Contracts;
 using GameLauncher.Common.Services;
 using GameLauncher.Data;
 using GameLauncher.Data.Implementations;
+using GameLauncher.Discovery.Implementations;
 using GameLauncher.Runtime.Implementations;
 using GameLauncher.Runtime.Services;
 using System;
@@ -23,7 +24,9 @@ internal static class AppServices
     private sealed record Infrastructure(
         IGameDatabase Database,
         IGameLauncher Launcher,
-        IDiscordRpcService Discord);
+        IDiscordRpcService Discord,
+        ISteamStoreService SteamStore,
+        IEpicStoreService EpicStore);
 
     /// <summary>Inicializa la infraestructura. Lanza si la BD no está disponible.</summary>
     internal static void Initialize()
@@ -43,9 +46,11 @@ internal static class AppServices
             _infra = new Infrastructure(
                 database,
                 new GameProcessLauncher(),
-                new DiscordRpcService(database));
+                new DiscordRpcService(database),
+                new SteamStoreService(),
+                new EpicStoreService());
 
-            AppLogger.Info($"[AppServices] Infraestructura lista | Database={Database != null}, Launcher={GameLauncher != null}, Discord={Discord != null}");
+            AppLogger.Info($"[AppServices] Infraestructura lista | Database={Database != null}, Launcher={GameLauncher != null}, Discord={Discord != null}, SteamStore={SteamStore != null}, EpicStore={EpicStore != null}");
         }
         catch (Exception ex)
         {
@@ -66,6 +71,12 @@ internal static class AppServices
 
     /// <summary>Servicio compartido de integración con Discord Local RPC.</summary>
     internal static IDiscordRpcService Discord => Infra.Discord;
+
+    /// <summary>Servicio híbrido de catálogo, cuenta local e instalación de Tienda Steam.</summary>
+    internal static ISteamStoreService SteamStore => Infra.SteamStore;
+
+    /// <summary>Servicio híbrido de juegos en propiedad y promociones gratuitas de Epic Games.</summary>
+    internal static IEpicStoreService EpicStore => Infra.EpicStore;
 
     /// <summary>Compatibilidad con consumidores que esperaban un Task.</summary>
     [Obsolete("La inicialización ahora es síncrona; llame a Initialize() y acceda directo.")]

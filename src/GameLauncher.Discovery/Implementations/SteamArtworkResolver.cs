@@ -124,6 +124,42 @@ public static class SteamArtworkResolver
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// Devuelve la imagen horizontal 16:9 (library_header.jpg / header.jpg) en la caché local de Steam,
+    /// ideal para las tarjetas panorámicas de la Tienda sin recortar los logotipos.
+    /// </summary>
+    public static string? TryFindLocalHorizontalHeader(string appId, string? steamDir = null)
+    {
+        var cacheDir = GetAppLibraryCacheDir(appId, steamDir);
+        if (cacheDir == null || !Directory.Exists(cacheDir))
+            return null;
+
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(cacheDir))
+            {
+                if (!IsSha1Hex(Path.GetFileName(dir)))
+                    continue;
+
+                foreach (var file in Directory.GetFiles(dir))
+                {
+                    var name = Path.GetFileName(file);
+                    if (IsSupportedImageExtension(name) &&
+                        !name.Contains("blur", StringComparison.OrdinalIgnoreCase) &&
+                        (name.StartsWith("library_header", StringComparison.OrdinalIgnoreCase) ||
+                         name.StartsWith("header", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return file;
+                    }
+                }
+            }
+        }
+        catch { }
+
+        return FindFlatFiles(cacheDir, "library_header", "header", "library_capsule", "library_600x900")
+            .FirstOrDefault();
+    }
+
     public static bool TryExtractSteamAppAsset(string url, out string appId, out bool isHero)
     {
         appId = string.Empty;

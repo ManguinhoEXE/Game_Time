@@ -83,6 +83,23 @@ public static class DecodedSource
         if (string.IsNullOrWhiteSpace(path))
             return null;
 
+        // Soporte para rutas con respaldo separado por '|' (p. ej. header HD | cápsula hash de búsqueda)
+        if (path.Contains('|'))
+        {
+            foreach (var part in path.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var resolved = await ResolveSinglePathAsync(part).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(resolved))
+                    return resolved;
+            }
+            return null;
+        }
+
+        return await ResolveSinglePathAsync(path).ConfigureAwait(false);
+    }
+
+    private static async Task<string?> ResolveSinglePathAsync(string path)
+    {
         if (!IsRemote(path))
             return File.Exists(path) ? path : null;
 
@@ -189,7 +206,7 @@ public static class DecodedSource
 
     private static Task LoadAsync(DependencyObject d, string path)
     {
-        if (IsRemote(path))
+        if (IsRemote(path) || path.Contains('|'))
             return LoadRemoteAsync(d, path);
 
         SetImage(d, DecodeTile(path)!);
