@@ -25,12 +25,19 @@ public class SDLGamepadInput : IGamepadInput
     private const short TRIGGER_PRESS_THRESHOLD = 12000;
     private const int RUMBLE_DURATION_MS = 500;
     private const int PUMP_INTERVAL_MS = 10;
+    private const int GUIDE_HOLD_THRESHOLD_MS = 450;
 
     public event EventHandler? HomeTogglePressed;
+    public event EventHandler? HomeHoldPressed;
     public event EventHandler<GamepadInputEventArgs>? GamepadConnected;
     public event EventHandler<GamepadInputEventArgs>? GamepadDisconnected;
     public event EventHandler<GamepadButtonEventArgs>? ButtonPressed;
     public event EventHandler<GamepadNavigationEventArgs>? NavigationRequested;
+
+    // Estado de pulsación corta vs. mantenida para Start/Guide (botón Play)
+    private bool _guideButtonDown;
+    private bool _guideHoldTriggered;
+    private DateTime _guideDownUtc;
 
     /// <summary>
     /// Modo juego activo: solo llega el botón guía al launcher; el resto se
@@ -76,6 +83,9 @@ public class SDLGamepadInput : IGamepadInput
         {
             Native.ThrowIfUnavailable();
 
+            // Permitir recibir el botón PS/Guide (K) incluso cuando un juego tiene el foco en primer plano
+            Native.SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+
             if (Native.SDL_Init(Native.SDL_INIT_GAMECONTROLLER | Native.SDL_INIT_EVENTS) != 0)
             {
                 throw new DllNotFoundException(
@@ -118,6 +128,7 @@ public class SDLGamepadInput : IGamepadInput
         _xinputFallback.ButtonPressed += (_, e) => ButtonPressed?.Invoke(this, e);
         _xinputFallback.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
         _xinputFallback.HomeTogglePressed += (_, e) => HomeTogglePressed?.Invoke(this, e);
+        _xinputFallback.HomeHoldPressed += (_, e) => HomeHoldPressed?.Invoke(this, e);
 
         _xinputFallback.Initialize();
     }
@@ -191,7 +202,8 @@ public class SDLGamepadInput : IGamepadInput
             return ControllerType.Xbox;
 
         if (lower.Contains("playstation") || lower.Contains("dualshock") || lower.Contains("dualsense")
-            || lower.Contains("ps4") || lower.Contains("ps5") || lower.Contains("wireless controller"))
+            || lower.Contains("ps4") || lower.Contains("ps5") || lower.Contains("wireless controller")
+            || lower.Contains("sony"))
             return ControllerType.PlayStation;
 
         if (lower.Contains("nintendo") || lower.Contains("switch") || lower.Contains("pro controller")
@@ -220,6 +232,8 @@ public class SDLGamepadInput : IGamepadInput
             {
                 Native.SDL_GameControllerClose(_controllers[deviceIndex.Value].Handle);
                 _controllers.Remove(deviceIndex.Value);
+                _guideButtonDown = false;
+                _guideHoldTriggered = false;
             }
         }
 
@@ -242,6 +256,7 @@ public class SDLGamepadInput : IGamepadInput
                     HandleEvent(Marshal.PtrToStructure<Native.SDL_Event>(_eventBuffer));
                 }
 
+                EvaluateGuideHold();
                 EvaluateStickRepeat();
                 Thread.Sleep(PUMP_INTERVAL_MS);
             }
@@ -270,6 +285,10 @@ public class SDLGamepadInput : IGamepadInput
 
             case Native.SDL_CONTROLLERBUTTONDOWN:
                 HandleButtonDown(sdlEvent.Button.Which, sdlEvent.Button.Button);
+                break;
+
+            case Native.SDL_CONTROLLERBUTTONUP:
+                HandleButtonUp(sdlEvent.Button.Which, sdlEvent.Button.Button);
                 break;
 
             case Native.SDL_CONTROLLERAXISMOTION:
@@ -310,11 +329,27 @@ public class SDLGamepadInput : IGamepadInput
         if (gamepadIndex < 0)
             return;
 
-        // Modo juego: solo el botón guía atraviesa la supresión
+        // Botón PS / Guide ('K'): único botón guía global (activo incluso durante partida).
+        // Pulsación corta (< 450 ms) -> Discord; mantener presionado (>= 450 ms) -> Home de juegos.
+        if (button == Native.SDL_CONTROLLER_BUTTON_GUIDE)
+        {
+            lock (_gate)
+            {
+                if (!_guideButtonDown)
+                {
+                    _guideButtonDown = true;
+                    _guideHoldTriggered = false;
+                    _guideDownUtc = DateTime.UtcNow;
+                }
+            }
+
+            GamepadLogger.Log($"[SDL] 🔘 Botón PS/Guide DOWN (mando {gamepadIndex})");
+            return;
+        }
+
+        // Modo juego: Start ('F') y el resto de botones quedan exclusivamente para el juego
         if (SuppressNavigation)
         {
-            if (button == Native.SDL_CONTROLLER_BUTTON_START || button == Native.SDL_CONTROLLER_BUTTON_GUIDE)
-                HomeTogglePressed?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -354,15 +389,58 @@ public class SDLGamepadInput : IGamepadInput
             case Native.SDL_CONTROLLER_BUTTON_BACK:
                 RaiseButton(GamepadButton.Back, gamepadIndex);
                 break;
-
-            // Ambos caminos al menú guía: START físico y botón Guide/Gem
             case Native.SDL_CONTROLLER_BUTTON_START:
-            case Native.SDL_CONTROLLER_BUTTON_GUIDE:
-                HomeTogglePressed?.Invoke(this, EventArgs.Empty);
+                RaiseButton(GamepadButton.Start, gamepadIndex);
                 break;
         }
 
         GamepadLogger.Log($"[SDL] 🔘 Botón {button} (mando {gamepadIndex})");
+    }
+
+    private void HandleButtonUp(int instanceId, byte button)
+    {
+        if (button != Native.SDL_CONTROLLER_BUTTON_GUIDE)
+            return;
+
+        if (IndexOfInstance(instanceId) < 0)
+            return;
+
+        bool fireShortPress = false;
+        lock (_gate)
+        {
+            if (_guideButtonDown)
+            {
+                fireShortPress = !_guideHoldTriggered;
+                _guideButtonDown = false;
+                _guideHoldTriggered = false;
+            }
+        }
+
+        if (fireShortPress)
+        {
+            HomeTogglePressed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void EvaluateGuideHold()
+    {
+        bool fireHold = false;
+        lock (_gate)
+        {
+            if (_guideButtonDown &&
+                !_guideHoldTriggered &&
+                (DateTime.UtcNow - _guideDownUtc).TotalMilliseconds >= GUIDE_HOLD_THRESHOLD_MS)
+            {
+                _guideHoldTriggered = true;
+                fireHold = true;
+            }
+        }
+
+        if (fireHold)
+        {
+            GamepadLogger.Log("[SDL] ⏱️ Guide/Start HOLD detectado");
+            HomeHoldPressed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void HandleAxisMotion(int instanceId, byte axis, short value)
@@ -637,6 +715,11 @@ public class SDLGamepadInput : IGamepadInput
                 throw new DllNotFoundException("SDL2.dll no disponible", ex);
             }
         }
+
+        [DllImport("SDL2.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int SDL_SetHint(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
         [DllImport("SDL2.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern int SDL_Init(uint flags);

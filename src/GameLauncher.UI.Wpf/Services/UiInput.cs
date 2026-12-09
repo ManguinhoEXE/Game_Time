@@ -16,6 +16,8 @@ public enum UiCommand
     Menu,
     PageLeft,
     PageRight,
+    TriggerLeft,
+    TriggerRight,
     Context,
     Refresh
 }

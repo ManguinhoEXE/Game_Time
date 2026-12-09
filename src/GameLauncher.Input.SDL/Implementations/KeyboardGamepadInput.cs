@@ -15,6 +15,7 @@ public class KeyboardGamepadInput : IGamepadInput
     private IntPtr _hookId = IntPtr.Zero;
 
     public event EventHandler? HomeTogglePressed;
+    public event EventHandler? HomeHoldPressed;
     public event EventHandler<GamepadInputEventArgs>? GamepadConnected;
     public event EventHandler<GamepadInputEventArgs>? GamepadDisconnected;
     public event EventHandler<GamepadButtonEventArgs>? ButtonPressed;

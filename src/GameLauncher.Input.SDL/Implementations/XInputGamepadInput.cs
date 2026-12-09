@@ -24,6 +24,7 @@ public class XInputGamepadInput : IGamepadInput
     private const int XINPUT_GAMEPAD_RIGHT_THUMB = 0x0080;
     private const int XINPUT_GAMEPAD_LEFT_SHOULDER = 0x0100;
     private const int XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200;
+    private const int XINPUT_GAMEPAD_GUIDE = 0x0400;
     private const int XINPUT_GAMEPAD_A = 0x1000;
     private const int XINPUT_GAMEPAD_B = 0x2000;
     private const int XINPUT_GAMEPAD_X = 0x4000;
@@ -37,6 +38,7 @@ public class XInputGamepadInput : IGamepadInput
     private const int STICK_REPEAT_INITIAL_MS = 350;
     private const int STICK_REPEAT_INTERVAL_MS = 120;
     private const byte TRIGGER_PRESS_THRESHOLD = 100;
+    private const int START_HOLD_THRESHOLD_MS = 450;
 
     private bool _isRunning;
     private Task? _pollTask;
@@ -49,11 +51,15 @@ public class XInputGamepadInput : IGamepadInput
     private NavigationDirection?[] _stickDirectionLock = new NavigationDirection?[MAX_CONTROLLERS];
     private bool[] _stickRepeatEngaged = new bool[MAX_CONTROLLERS];
     private bool[] _stickInitialDelayDone = new bool[MAX_CONTROLLERS];
+    private bool[] _startWasDown = new bool[MAX_CONTROLLERS];
+    private bool[] _startHoldTriggered = new bool[MAX_CONTROLLERS];
+    private DateTime[] _startDownUtc = new DateTime[MAX_CONTROLLERS];
 
     // Flag para pausar/reanudar polling
     private bool _isPollingPaused;
 
     public event EventHandler? HomeTogglePressed;
+    public event EventHandler? HomeHoldPressed;
     public event EventHandler<GamepadInputEventArgs>? GamepadConnected;
     public event EventHandler<GamepadInputEventArgs>? GamepadDisconnected;
     public event EventHandler<GamepadButtonEventArgs>? ButtonPressed;
@@ -121,7 +127,7 @@ public class XInputGamepadInput : IGamepadInput
                 for (int i = 0; i < MAX_CONTROLLERS; i++)
                 {
                     var state = new XINPUT_STATE();
-                    var result = XInputGetState(i, ref state);
+                    var result = ReadXInputStateWithGuide(i, ref state);
                     var isConnected = result == 0;
 
                     if (isConnected && !_wasConnected[i])
@@ -134,11 +140,14 @@ public class XInputGamepadInput : IGamepadInput
                     {
                         GamepadLogger.Log("[XInput] ❌ Gamepad " + i + " DESCONECTADO");
                         _wasConnected[i] = false;
+                        _startWasDown[i] = false;
+                        _startHoldTriggered[i] = false;
                         GamepadDisconnected?.Invoke(this, new GamepadInputEventArgs { GamepadIndex = i });
                     }
 
                     if (isConnected)
                     {
+                        EvaluateGuideButton(i, (state.Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE) != 0);
                         ProcessButtons(i, state.Gamepad);
                         ProcessTriggers(i, state.Gamepad);
                         ProcessSticks(i, state.Gamepad);
@@ -160,6 +169,38 @@ public class XInputGamepadInput : IGamepadInput
         GamepadLogger.Log("[XInput] ⏹️ POLLING DETENIDO");
     }
 
+    private void EvaluateGuideButton(int controllerIndex, bool isGuideDown)
+    {
+        if (isGuideDown)
+        {
+            if (!_startWasDown[controllerIndex])
+            {
+                _startWasDown[controllerIndex] = true;
+                _startHoldTriggered[controllerIndex] = false;
+                _startDownUtc[controllerIndex] = DateTime.UtcNow;
+                return;
+            }
+
+            if (!_startHoldTriggered[controllerIndex] &&
+                (DateTime.UtcNow - _startDownUtc[controllerIndex]).TotalMilliseconds >= START_HOLD_THRESHOLD_MS)
+            {
+                _startHoldTriggered[controllerIndex] = true;
+                HomeHoldPressed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        else if (_startWasDown[controllerIndex])
+        {
+            var fireShort = !_startHoldTriggered[controllerIndex];
+            _startWasDown[controllerIndex] = false;
+            _startHoldTriggered[controllerIndex] = false;
+
+            if (fireShort)
+            {
+                HomeTogglePressed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
     private void ProcessButtons(int controllerIndex, XINPUT_GAMEPAD gamepad)
     {
         var currentButtons = gamepad.wButtons;
@@ -174,12 +215,10 @@ public class XInputGamepadInput : IGamepadInput
         if (pressed == 0)
             return;
 
-        // Modo juego activo: START sigue llegando al launcher (botón guía),
+        // Modo juego activo: START lo gestiona EvaluateStartButton (corto/mantenido);
         // el resto de eventos se suprimen para no filtrarse al juego.
         if (SuppressNavigation)
         {
-            if ((pressed & XINPUT_GAMEPAD_START) != 0)
-                HomeTogglePressed?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -209,9 +248,9 @@ public class XInputGamepadInput : IGamepadInput
         if ((pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0)
             ButtonPressed?.Invoke(this, new GamepadButtonEventArgs { Button = GamepadButton.RightShoulder, GamepadIndex = controllerIndex });
 
-        // Start / Back
+        // Start ('F') y Back (View/Share)
         if ((pressed & XINPUT_GAMEPAD_START) != 0)
-            HomeTogglePressed?.Invoke(this, EventArgs.Empty);
+            ButtonPressed?.Invoke(this, new GamepadButtonEventArgs { Button = GamepadButton.Start, GamepadIndex = controllerIndex });
         if ((pressed & XINPUT_GAMEPAD_BACK) != 0)
             ButtonPressed?.Invoke(this, new GamepadButtonEventArgs { Button = GamepadButton.Back, GamepadIndex = controllerIndex });
 
@@ -351,6 +390,32 @@ public class XInputGamepadInput : IGamepadInput
         GamepadLogger.Log("[XInput] ▶️ Polling reanudado");
         _isPollingPaused = false;
     }
+
+    private static bool _guideApiUnsupported;
+
+    private static int ReadXInputStateWithGuide(int userIndex, ref XINPUT_STATE state)
+    {
+        if (!_guideApiUnsupported)
+        {
+            try
+            {
+                return XInputGetStateEx(userIndex, ref state);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                _guideApiUnsupported = true;
+            }
+            catch (DllNotFoundException)
+            {
+                _guideApiUnsupported = true;
+            }
+        }
+
+        return XInputGetState(userIndex, ref state);
+    }
+
+    [DllImport("xinput1_4.dll", EntryPoint = "#100")]
+    private static extern int XInputGetStateEx(int dwUserIndex, ref XINPUT_STATE pState);
 
     [DllImport("xinput1_4.dll")]
     private static extern int XInputGetState(int dwUserIndex, ref XINPUT_STATE pState);

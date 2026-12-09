@@ -5,6 +5,7 @@ using System;
 public interface IGamepadInput : IDisposable
 {
     event EventHandler? HomeTogglePressed;
+    event EventHandler? HomeHoldPressed;
     event EventHandler<GamepadInputEventArgs>? GamepadConnected;
     event EventHandler<GamepadInputEventArgs>? GamepadDisconnected;
 
