@@ -3,12 +3,16 @@ namespace GameLauncher.UI.Wpf.Services;
 using GameLauncher.Common.Models;
 using GameLauncher.Common.Services;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
 
 /// <summary>
 /// Reubica la ventana del juego lanzado en el mismo monitor donde está el
@@ -20,10 +24,30 @@ using System.Threading.Tasks;
 /// </summary>
 public static class GameWindowPlacementService
 {
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
+    private const int SW_SHOW = 5;
     private const int SW_RESTORE = 9;
     private const int SW_MAXIMIZE = 3;
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private static readonly IntPtr HWND_NOTOPMOST = new(-2);
+    private static readonly IntPtr HWND_BOTTOM = new(1);
+
+    private static readonly string[] IgnoredHelperProcessNames =
+    {
+        "crashpad_handler",
+        "unitycrashhandler",
+        "crashreportclient",
+        "crs-handler",
+        "ueprereqsetup",
+        "easyanticheat",
+        "eosbootstrapper"
+    };
 
     private static readonly TimeSpan DirectWindowTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan LauncherGameTimeout = TimeSpan.FromSeconds(60);
@@ -363,6 +387,480 @@ public static class GameWindowPlacementService
             StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Busca de forma inmediata (sin esperas largas) la ventana principal y si el proceso
+    /// de un juego en sesión sigue vivo, funcionando incluso con juegos lanzados vía
+    /// Steam/Epic o protegidos por EasyAntiCheat/BattlEye (QueryFullProcessImageName).
+    /// </summary>
+    public static (IntPtr Hwnd, bool ProcessAlive) FindRunningGameWindow(
+        Process? launchedProcess,
+        GameMetadata? game,
+        IntPtr cachedHwnd = default)
+    {
+        if (game == null)
+            return (IntPtr.Zero, false);
+
+        var launcherPid = (uint)Environment.ProcessId;
+
+        // 1. Validar handle cacheado si sigue existiendo (incluso si está minimizado/iconic)
+        if (cachedHwnd != IntPtr.Zero && IsWindow(cachedHwnd))
+        {
+            GetWindowThreadProcessId(cachedHwnd, out var cachedPid);
+            if (cachedPid != 0 && cachedPid != launcherPid && (IsWindowVisible(cachedHwnd) || IsIconic(cachedHwnd)))
+            {
+                return (cachedHwnd, true);
+            }
+        }
+
+        bool processAlive = false;
+        var matchingPids = new HashSet<uint>();
+
+        // 2. Proceso directo (ejecutables propios / Ubisoft)
+        if (launchedProcess != null && !IsLauncherHandlerSource(game))
+        {
+            try
+            {
+                if (!launchedProcess.HasExited)
+                {
+                    processAlive = true;
+                    matchingPids.Add((uint)launchedProcess.Id);
+                    launchedProcess.Refresh();
+                    var mainHwnd = launchedProcess.MainWindowHandle;
+                    if (mainHwnd != IntPtr.Zero && (IsWindowVisible(mainHwnd) || IsIconic(mainHwnd)))
+                    {
+                        return (mainHwnd, true);
+                    }
+                }
+            }
+            catch
+            {
+                // El handle pudo cerrarse
+            }
+        }
+
+        // 3. Escanear procesos dentro de la carpeta raíz de instalación del juego
+        var installRoot = GetGameInstallDirectory(game);
+        var exactExe = NormalizePath(game.ExecutablePath ?? string.Empty);
+
+        if (installRoot.Length > 0 || exactExe.Length > 0)
+        {
+            foreach (var proc in Process.GetProcesses())
+            {
+                using (proc)
+                {
+                    if (proc.Id <= 4 || proc.Id == Environment.ProcessId)
+                        continue;
+
+                    var imagePath = TryGetProcessImagePath(proc.Id);
+                    if (string.IsNullOrEmpty(imagePath))
+                        continue;
+
+                    var normalizedImg = NormalizePath(imagePath);
+                    var fileStem = Path.GetFileNameWithoutExtension(normalizedImg);
+                    if (IgnoredHelperProcessNames.Any(h => fileStem.Contains(h, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    bool matches = (exactExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                                    normalizedImg.Equals(exactExe, StringComparison.OrdinalIgnoreCase)) ||
+                                   (installRoot.Length > 0 &&
+                                    normalizedImg.StartsWith(installRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+                    if (matches)
+                    {
+                        processAlive = true;
+                        matchingPids.Add((uint)proc.Id);
+                    }
+                }
+            }
+        }
+
+        if (matchingPids.Count > 0)
+        {
+            var hwndByPid = FindWindowForPids(matchingPids);
+            if (hwndByPid != IntPtr.Zero)
+                return (hwndByPid, true);
+        }
+
+        // 4. Respaldo heurístico por título de ventana (también acepta minimizadas)
+        var hwndByTitle = FindWindowByTitleAllowIconic(game.Title);
+        if (hwndByTitle != IntPtr.Zero)
+            return (hwndByTitle, true);
+
+        return (IntPtr.Zero, processAlive);
+    }
+
+    public static bool IsForegroundWindowOfGame(Process? launchedProcess, GameMetadata? game, IntPtr cachedHwnd = default)
+    {
+        if (game == null)
+            return false;
+
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero)
+            return false;
+
+        if (cachedHwnd != IntPtr.Zero && fg == cachedHwnd)
+            return true;
+
+        GetWindowThreadProcessId(fg, out var fgPid);
+        if (fgPid == 0 || fgPid == (uint)Environment.ProcessId)
+            return false;
+
+        if (launchedProcess != null && !IsLauncherHandlerSource(game))
+        {
+            try
+            {
+                if (!launchedProcess.HasExited && (uint)launchedProcess.Id == fgPid)
+                    return true;
+            }
+            catch { }
+        }
+
+        var img = TryGetProcessImagePath((int)fgPid);
+        if (!string.IsNullOrEmpty(img))
+        {
+            var normalizedImg = NormalizePath(img);
+            var installRoot = GetGameInstallDirectory(game);
+            var exactExe = NormalizePath(game.ExecutablePath ?? string.Empty);
+
+            if (exactExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                normalizedImg.Equals(exactExe, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (installRoot.Length > 0 &&
+                normalizedImg.StartsWith(installRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        var len = GetWindowTextLength(fg);
+        if (len > 0)
+        {
+            var sb = new StringBuilder(len + 1);
+            if (GetWindowText(fg, sb, sb.Capacity) > 0 &&
+                GameWindowPlacementPolicy.TitleMatches(sb.ToString(), game.Title))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Trae la ventana del launcher al frente por encima de juegos fullscreen/borderless.
+    /// Si <paramref name="keepTopmost"/> es true (modo Discord superpuesto), mantiene Topmost activo.
+    /// </summary>
+    public static void BringLauncherToFront(Window? launcherWindow, bool keepTopmost)
+    {
+        if (launcherWindow == null)
+            return;
+
+        try
+        {
+            if (launcherWindow.WindowState == WindowState.Minimized)
+            {
+                launcherWindow.WindowState = WindowState.Maximized;
+            }
+
+            var hwnd = new WindowInteropHelper(launcherWindow).Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                launcherWindow.Topmost = keepTopmost;
+                launcherWindow.Activate();
+                launcherWindow.Focus();
+                return;
+            }
+
+            if (IsIconic(hwnd))
+            {
+                ShowWindow(hwnd, SW_RESTORE);
+            }
+
+            // Pulso Topmost para superar juegos borderless fullscreen
+            launcherWindow.Topmost = true;
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            ForceForegroundWindow(hwnd);
+
+            launcherWindow.Activate();
+            launcherWindow.Focus();
+
+            if (!keepTopmost)
+            {
+                launcherWindow.Topmost = false;
+                SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[WindowPlacement] Error trayendo launcher al frente", ex);
+        }
+    }
+
+    /// <summary>
+    /// Devuelve el foco y primer plano a la ventana del juego en ejecución y retira Topmost del launcher.
+    /// </summary>
+    public static bool BringGameWindowToFront(IntPtr gameHwnd, Window? launcherWindow)
+    {
+        if (gameHwnd == IntPtr.Zero || !IsWindow(gameHwnd))
+            return false;
+
+        try
+        {
+            IntPtr launcherHwnd = IntPtr.Zero;
+            if (launcherWindow != null)
+            {
+                launcherWindow.Topmost = false;
+                launcherHwnd = new WindowInteropHelper(launcherWindow).Handle;
+                if (launcherHwnd != IntPtr.Zero)
+                {
+                    SetWindowPos(launcherHwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+
+            if (IsIconic(gameHwnd))
+            {
+                ShowWindow(gameHwnd, SW_RESTORE);
+            }
+            else
+            {
+                ShowWindow(gameHwnd, SW_SHOW);
+            }
+
+            ForceForegroundWindow(gameHwnd);
+
+            if (launcherHwnd != IntPtr.Zero)
+            {
+                SetWindowPos(launcherHwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("[WindowPlacement] Error devolviendo foco al juego", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Termina los procesos activos pertenecientes al juego en sesión (incluyendo juegos de Steam/Epic).
+    /// </summary>
+    public static async Task KillGameProcessesAsync(Process? launchedProcess, GameMetadata? game)
+    {
+        if (game == null)
+            return;
+
+        await Task.Run(() =>
+        {
+            if (launchedProcess != null && !IsLauncherHandlerSource(game))
+            {
+                try
+                {
+                    if (!launchedProcess.HasExited)
+                    {
+                        launchedProcess.Kill(entireProcessTree: true);
+                        launchedProcess.WaitForExit(2000);
+                    }
+                }
+                catch { }
+            }
+
+            var installRoot = GetGameInstallDirectory(game);
+            var exactExe = NormalizePath(game.ExecutablePath ?? string.Empty);
+            if (installRoot.Length == 0 && exactExe.Length == 0)
+                return;
+
+            foreach (var proc in Process.GetProcesses())
+            {
+                using (proc)
+                {
+                    if (proc.Id <= 4 || proc.Id == Environment.ProcessId)
+                        continue;
+
+                    var img = TryGetProcessImagePath(proc.Id);
+                    if (string.IsNullOrEmpty(img))
+                        continue;
+
+                    var normalizedImg = NormalizePath(img);
+                    bool matches = (exactExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                                    normalizedImg.Equals(exactExe, StringComparison.OrdinalIgnoreCase)) ||
+                                   (installRoot.Length > 0 &&
+                                    normalizedImg.StartsWith(installRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+                    if (!matches)
+                        continue;
+
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(1500);
+                    }
+                    catch { }
+                }
+            }
+        }).ConfigureAwait(false);
+    }
+
+    private static bool IsLauncherHandlerSource(GameMetadata game) =>
+        game.Source == GameSource.Steam || game.Source == GameSource.Epic;
+
+    private static string GetGameInstallDirectory(GameMetadata game)
+    {
+        var normalized = NormalizePath(game.ExecutablePath ?? string.Empty);
+        if (normalized.Length == 0)
+            return string.Empty;
+
+        if (game.Source == GameSource.Epic || !normalized.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return normalized;
+
+        if (game.Source == GameSource.Steam)
+        {
+            const string marker = @"\steamapps\common\";
+            var idx = normalized.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0)
+            {
+                var afterCommon = idx + marker.Length;
+                var nextSep = normalized.IndexOf(Path.DirectorySeparatorChar, afterCommon);
+                return nextSep > afterCommon ? normalized.Substring(0, nextSep) : normalized;
+            }
+        }
+
+        return Path.GetDirectoryName(normalized) ?? string.Empty;
+    }
+
+    private static string? TryGetProcessImagePath(int processId)
+    {
+        IntPtr hProcess = IntPtr.Zero;
+        try
+        {
+            hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+            if (hProcess == IntPtr.Zero)
+                return null;
+
+            var buffer = new StringBuilder(1024);
+            int size = buffer.Capacity;
+            return QueryFullProcessImageName(hProcess, 0, buffer, ref size)
+                ? buffer.ToString(0, size)
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hProcess != IntPtr.Zero)
+                CloseHandle(hProcess);
+        }
+    }
+
+    private static IntPtr FindWindowForPids(HashSet<uint> pids)
+    {
+        IntPtr best = IntPtr.Zero;
+        int bestArea = -1;
+
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) && !IsIconic(hwnd))
+                return true;
+
+            GetWindowThreadProcessId(hwnd, out var pid);
+            if (!pids.Contains(pid))
+                return true;
+
+            if (IsIconic(hwnd))
+            {
+                best = hwnd;
+                return false;
+            }
+
+            if (!GetWindowRect(hwnd, out var rect))
+                return true;
+
+            int w = rect.Right - rect.Left;
+            int h = rect.Bottom - rect.Top;
+            if (w < 160 || h < 120)
+                return true;
+
+            int area = w * h;
+            if (area > bestArea)
+            {
+                bestArea = area;
+                best = hwnd;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return best;
+    }
+
+    private static IntPtr FindWindowByTitleAllowIconic(string gameTitle)
+    {
+        if (string.IsNullOrWhiteSpace(gameTitle))
+            return IntPtr.Zero;
+
+        var found = IntPtr.Zero;
+        var launcherPid = (uint)Environment.ProcessId;
+
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) && !IsIconic(hwnd))
+                return true;
+
+            if (!IsIconic(hwnd) && !HasUsableSize(hwnd))
+                return true;
+
+            GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == launcherPid)
+                return true;
+
+            var length = GetWindowTextLength(hwnd);
+            if (length <= 0)
+                return true;
+
+            var buffer = new StringBuilder(length + 1);
+            if (GetWindowText(hwnd, buffer, buffer.Capacity) <= 0)
+                return true;
+
+            if (!GameWindowPlacementPolicy.TitleMatches(buffer.ToString(), gameTitle))
+                return true;
+
+            found = hwnd;
+            return false;
+        }, IntPtr.Zero);
+
+        return found;
+    }
+
+    private static void ForceForegroundWindow(IntPtr targetHwnd)
+    {
+        var fgHwnd = GetForegroundWindow();
+        if (fgHwnd == targetHwnd)
+            return;
+
+        uint fgThread = fgHwnd != IntPtr.Zero ? GetWindowThreadProcessId(fgHwnd, out _) : 0;
+        uint currentThread = GetCurrentThreadId();
+        bool attached = false;
+
+        try
+        {
+            if (fgThread != 0 && fgThread != currentThread)
+            {
+                attached = AttachThreadInput(fgThread, currentThread, true);
+            }
+
+            BringWindowToTop(targetHwnd);
+            SetForegroundWindow(targetHwnd);
+        }
+        finally
+        {
+            if (attached)
+            {
+                AttachThreadInput(fgThread, currentThread, false);
+            }
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
@@ -410,4 +908,32 @@ public static class GameWindowPlacementService
         int cx,
         int cy,
         uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(
+        IntPtr hProcess,
+        int dwFlags,
+        StringBuilder lpExeName,
+        ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
 }

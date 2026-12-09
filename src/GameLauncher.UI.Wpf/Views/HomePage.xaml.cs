@@ -40,6 +40,7 @@ public partial class HomePage : Page, IGamepadPage
     private bool _cardsBuilt;
     private bool _isLaunching;
     private AmbientMotionService? _ambientMotion;
+    private System.Threading.CancellationTokenSource? _launchOverlayCts;
 
     // Arte del hero (fondo del juego enfocado) con crossfade
     private string? _heroSource;
@@ -54,6 +55,11 @@ public partial class HomePage : Page, IGamepadPage
 
         _library.GamesChanged += () => Dispatcher.Invoke(RefreshGameCards);
         _session.StateChanged += Session_StateChanged;
+        _session.SessionActivityChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+        {
+            SyncRunningCardVisuals();
+            RunningGameChanged?.Invoke(this, EventArgs.Empty);
+        });
         _session.LaunchFailed += (_, ex) => Dispatcher.Invoke(() =>
         {
             UISoundService.Play(UiSound.Error);
@@ -65,6 +71,8 @@ public partial class HomePage : Page, IGamepadPage
         Unloaded += HomePage_Unloaded;
     }
 
+    public event EventHandler? RunningGameChanged;
+
     /// <summary>
     /// La página solo necesita el gamepad para leer el tipo de mando y vibrar.
     /// Start/Guide lo posee <see cref="MainWindow"/> (único dueño del botón).
@@ -74,8 +82,16 @@ public partial class HomePage : Page, IGamepadPage
         _gamepadInput = gamepadInput;
     }
 
-    /// <summary>True si hay una partida en curso (Start debe abrir el cierre).</summary>
-    public bool IsGameRunning => _session.RunningGame != null;
+    /// <summary>True si existe un juego en ejecución (en primer plano o pausado en el launcher).</summary>
+    public bool HasRunningGame => _session.RunningGame != null;
+
+    /// <summary>True cuando el jugador está dentro del juego (mando suprimido en el launcher).</summary>
+    public bool IsActivelyInGame => _session.RunningGame != null && _session.IsGameInForeground;
+
+    /// <summary>Compatibilidad con comprobaciones previas de sesión activa.</summary>
+    public bool IsGameRunning => HasRunningGame;
+
+    public GameMetadata? RunningGame => _session.RunningGame;
 
     private async void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
@@ -174,10 +190,34 @@ public partial class HomePage : Page, IGamepadPage
 
     private void HostWindow_Activated(object? sender, EventArgs e)
     {
-        if (!_session.ShouldReturnOnWindowActivated())
+        if (_session.RunningGame == null)
             return;
 
-        _session.ReturnToLauncher();
+        // Ignorar rebotes transitorios de activación justo al lanzar o reanudar la ventana del juego
+        if ((DateTime.UtcNow - _session.LastLaunchTimeUtc).TotalMilliseconds < 2500 ||
+            (DateTime.UtcNow - _session.LastResumeTimeUtc).TotalMilliseconds < 1200)
+        {
+            return;
+        }
+
+        if (_session.CheckGameExitedOnLauncherActivated())
+        {
+            _session.ReturnToLauncher();
+            return;
+        }
+
+        // Si el usuario trajo el launcher al frente (p. ej. Alt+Tab) mientras el juego
+        // sigue abierto, habilitar el mando dentro del launcher sin borrar la sesión.
+        if (_session.IsGameInForeground)
+        {
+            HideLaunchingOverlay();
+            _session.SuspendToLauncher();
+            EnableGamepadInput();
+            if (AmbientMotionService.EnableMotion)
+            {
+                _ambientMotion?.Start();
+            }
+        }
     }
 
     private void RefreshGameCards()
@@ -202,6 +242,7 @@ public partial class HomePage : Page, IGamepadPage
         {
             Dispatcher.InvokeAsync(() =>
             {
+                SyncRunningCardVisuals();
                 FocusCardAt(Math.Min(previousIndex, _orderedGames.Count - 1));
             }, DispatcherPriority.Loaded);
         }
@@ -318,10 +359,42 @@ public partial class HomePage : Page, IGamepadPage
         }
     }
 
+    private void GameCard_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is GameMetadata game)
+        {
+            ApplyRunningVisualToButton(btn, game);
+        }
+    }
+
+    private void SyncRunningCardVisuals()
+    {
+        foreach (var btn in GetRealizedCardButtons())
+        {
+            if (btn.DataContext is GameMetadata game)
+            {
+                ApplyRunningVisualToButton(btn, game);
+            }
+        }
+
+        if (Window.GetWindow(this) is MainWindow mw)
+        {
+            mw.RefreshHints();
+        }
+    }
+
+    private void ApplyRunningVisualToButton(Button btn, GameMetadata game)
+    {
+        var isRunning = _session.IsRunningGame(game.Id);
+        GamepadHints.SetIsRunningGame(btn, isRunning);
+        GamepadHints.SetAction(btn, isRunning ? $"Reanudar {game.Title}" : $"Jugar a {game.Title}");
+    }
+
     private void GameCard_GotFocus(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.DataContext is GameMetadata game)
         {
+            ApplyRunningVisualToButton(btn, game);
             _currentGameIndex = IndexOfOrdered(game);
             GameCardsList.SelectedIndex = _currentGameIndex;
 
@@ -606,6 +679,15 @@ public partial class HomePage : Page, IGamepadPage
                 _ = LaunchSelectedGame(game.Id);
                 return true;
 
+            case UiCommand.Context:
+                var focusedGame = GetOrderedAt(_currentGameIndex);
+                if (focusedGame != null && _session.IsRunningGame(focusedGame.Id))
+                {
+                    _ = RequestCloseGameAsync();
+                    return true;
+                }
+                return false;
+
             case UiCommand.Refresh:
                 _ = ReloadLibraryAsync();
                 return true;
@@ -639,10 +721,38 @@ public partial class HomePage : Page, IGamepadPage
         FocusCardAt(next);
     }
 
-    private async Task ReloadLibraryAsync()
+    public async Task ReloadLibraryAsync()
     {
-        await _library.LoadCachedAsync();
-        ToastService.Show("Biblioteca recargada.", ToastType.Info);
+        await _library.ForceRediscoverAsync();
+        ToastService.Show("Biblioteca actualizada.", ToastType.Info);
+    }
+
+    public async Task FocusAndLaunchByIdAsync(string gameId)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+            return;
+
+        var game = _library.GetById(gameId);
+        if (game == null)
+        {
+            await _library.ForceRediscoverAsync();
+            RefreshGameCards();
+            game = _library.GetById(gameId);
+        }
+
+        if (game == null)
+        {
+            ToastService.Show("Sincronizando instalación con la Biblioteca...", ToastType.Info);
+            return;
+        }
+
+        var idx = IndexOfOrdered(game);
+        if (idx >= 0)
+        {
+            FocusCardAt(idx);
+        }
+
+        await LaunchSelectedGame(game.Id);
     }
 
     private void HomePage_KeyDown(object sender, KeyEventArgs e)
@@ -658,6 +768,15 @@ public partial class HomePage : Page, IGamepadPage
         {
             HandleCommand(UiCommand.Confirm);
             e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.X || e.Key == Key.Delete)
+        {
+            if (HandleCommand(UiCommand.Context))
+            {
+                e.Handled = true;
+            }
         }
     }
 
@@ -684,6 +803,7 @@ public partial class HomePage : Page, IGamepadPage
             }
             else if (e.NewState == LauncherState.Idle)
             {
+                HideLaunchingOverlay();
                 EnableGamepadInput();
                 RestoreFocus();
                 if (AmbientMotionService.EnableMotion)
@@ -693,6 +813,7 @@ public partial class HomePage : Page, IGamepadPage
             }
             else if (e.NewState == LauncherState.Returning)
             {
+                HideLaunchingOverlay();
                 RestoreAfterGameExit();
             }
         });
@@ -712,9 +833,50 @@ public partial class HomePage : Page, IGamepadPage
             return;
         }
 
+        // 1. Si el usuario selecciona el MISMO juego que ya está corriendo: reanudarlo
+        //    trayendo su ventana al frente y bloqueando de nuevo el mando en el launcher.
+        if (_session.IsRunningGame(game.Id))
+        {
+            var resumed = await ResumeRunningGameAsync();
+            if (resumed)
+            {
+                return;
+            }
+            // Si TryResume detectó que el juego ya se había cerrado externamente,
+            // limpió la sesión y podemos relanzarlo normalmente abajo.
+        }
+        else if (_session.RunningGame != null)
+        {
+            // 2. Hay OTRO juego activo en segundo plano: verificar si sigue vivo y pedir confirmación
+            //    para evitar iniciar otro juego por error mientras se juega.
+            if (_session.CheckGameExitedOnLauncherActivated())
+            {
+                _session.EndSession();
+            }
+            else
+            {
+                var mainWin = Window.GetWindow(this) as MainWindow;
+                var currentTitle = _session.RunningGame.Title;
+                var confirmSwitch = mainWin?.Confirm(
+                    "Partida en curso",
+                    $"'{currentTitle}' sigue en ejecución. ¿Querés cerrarlo e iniciar '{game.Title}'?",
+                    "Cerrar e iniciar",
+                    danger: true) ?? false;
+
+                if (!confirmSwitch)
+                {
+                    return;
+                }
+
+                await _session.CloseRunningGameAsync();
+            }
+        }
+
         _isLaunching = true;
         try
         {
+            DisableGamepadInput();
+            ShowLaunchingOverlay(game);
             UISoundService.Play(UiSound.Launch);
 
             Vibrate(32768, 32768);
@@ -724,10 +886,15 @@ public partial class HomePage : Page, IGamepadPage
             var launched = await _session.TryLaunchAsync(game);
             if (!launched)
             {
+                HideLaunchingOverlay();
                 // Feedback de error: vibración corta (el toast lo emite LaunchFailed)
                 Vibrate(65535, 0);
                 await Task.Delay(100);
                 Vibrate(0, 0);
+            }
+            else
+            {
+                _ = MonitorLaunchWindowAndHideOverlayAsync(game);
             }
         }
         finally
@@ -742,11 +909,205 @@ public partial class HomePage : Page, IGamepadPage
         _gamepadInput?.Vibrate(index, left, right);
     }
 
+    private void ShowLaunchingOverlay(GameMetadata game)
+    {
+        _launchOverlayCts?.Cancel();
+        _launchOverlayCts = new System.Threading.CancellationTokenSource();
+
+        LaunchGameTitleText.Text = game.Title;
+        DecodedSource.SetPath(LaunchCoverBrush, game.ThumbnailPath ?? string.Empty);
+
+        LaunchingOverlay.Visibility = Visibility.Visible;
+        LaunchingOverlay.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+
+        var slide = new DoubleAnimation(-140, 340, TimeSpan.FromMilliseconds(1150))
+        {
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        LaunchProgressTranslate.BeginAnimation(TranslateTransform.XProperty, slide);
+    }
+
+    private void HideLaunchingOverlay()
+    {
+        _launchOverlayCts?.Cancel();
+        _launchOverlayCts = null;
+
+        if (LaunchingOverlay.Visibility != Visibility.Visible)
+            return;
+
+        LaunchProgressTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        LaunchingOverlay.BeginAnimation(UIElement.OpacityProperty, null);
+        LaunchingOverlay.Opacity = 0;
+        LaunchingOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private async Task MonitorLaunchWindowAndHideOverlayAsync(GameMetadata game)
+    {
+        var cts = _launchOverlayCts;
+        if (cts == null)
+            return;
+
+        var token = cts.Token;
+        var deadline = DateTime.UtcNow.AddSeconds(18);
+
+        try
+        {
+            await Task.Delay(1200, token);
+
+            while (!token.IsCancellationRequested && DateTime.UtcNow < deadline)
+            {
+                if (_session.RunningGame == null || !_session.IsGameInForeground)
+                    break;
+
+                bool inForeground = await Task.Run(
+                    () => GameWindowPlacementService.IsForegroundWindowOfGame(
+                        _session.RunningProcess,
+                        game,
+                        _session.LastKnownGameHwnd),
+                    token);
+
+                if (inForeground)
+                {
+                    await Task.Delay(600, token);
+                    break;
+                }
+
+                await Task.Delay(500, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch
+        {
+        }
+
+        if (!token.IsCancellationRequested)
+        {
+            await Dispatcher.InvokeAsync(HideLaunchingOverlay);
+        }
+    }
+
+    /// <summary>
+    /// Suspende la partida hacia el Home (mantener presionado PS durante el juego):
+    /// mantiene viva la sesión, reactiva la navegación del mando en el launcher y
+    /// enfoca la tarjeta del juego activo para poder reanudarlo con A o cerrarlo con □/X.
+    /// </summary>
+    public void SuspendGameToHome()
+    {
+        if (_session.RunningGame == null)
+            return;
+
+        HideLaunchingOverlay();
+        _session.SuspendToLauncher();
+        EnableGamepadInput();
+
+        if (AmbientMotionService.EnableMotion)
+        {
+            _ambientMotion?.Start();
+        }
+
+        SyncRunningCardVisuals();
+        FocusRunningGameCard();
+    }
+
+    /// <summary>
+    /// Suspende el bloqueo del mando para operar Discord superpuesto sobre el juego
+    /// (pulsación mantenida de Play durante la partida).
+    /// </summary>
+    public void SuspendGameForOverlay()
+    {
+        if (_session.RunningGame == null)
+            return;
+
+        HideLaunchingOverlay();
+        _session.SuspendToLauncher();
+        EnableGamepadInput();
+        SyncRunningCardVisuals();
+    }
+
+    /// <summary>
+    /// Reanuda la partida activa trayendo la ventana del juego al frente y
+    /// bloqueando nuevamente la lectura del mando en el launcher (SuppressNavigation = true).
+    /// </summary>
+    public async Task<bool> ResumeRunningGameAsync()
+    {
+        if (_session.RunningGame == null || _isLaunching)
+            return false;
+
+        _isLaunching = true;
+        try
+        {
+            // Bloquear inmediatamente el mando en el launcher para que ningún
+            // botón posterior mueva las tarjetas ni lance juegos en segundo plano.
+            DisableGamepadInput();
+            _ambientMotion?.Stop();
+            UISoundService.Play(UiSound.Launch);
+
+            Vibrate(24000, 24000);
+            // Breve pausa para que la pulsación de A/B/Play se libere antes de
+            // devolver el foco al juego y no se filtre como acción dentro de la partida.
+            await Task.Delay(120);
+            Vibrate(0, 0);
+
+            var hostWindow = Window.GetWindow(this);
+            var resumed = _session.TryResumeInForeground(hostWindow);
+            if (!resumed)
+            {
+                EnableGamepadInput();
+                if (AmbientMotionService.EnableMotion && IsLoaded)
+                {
+                    _ambientMotion?.Start();
+                }
+                SyncRunningCardVisuals();
+                return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            _isLaunching = false;
+        }
+    }
+
+    /// <summary>
+    /// Si el usuario volvió manualmente a la ventana del juego (clic o Alt+Tab),
+    /// vuelve a bloquear el mando en el launcher automáticamente.
+    /// </summary>
+    public void CheckReturnedToGameFromOs()
+    {
+        if (_session.TryMarkReturnedToGameByOs())
+        {
+            DisableGamepadInput();
+            _ambientMotion?.Stop();
+        }
+    }
+
+    private void FocusRunningGameCard()
+    {
+        var running = _session.RunningGame;
+        if (running == null || _orderedGames.Count == 0)
+        {
+            FocusHome();
+            return;
+        }
+
+        var idx = IndexOfOrdered(running);
+        FocusCardAt(idx >= 0 ? idx : 0);
+    }
+
     private bool _isCloseDialogOpen;
 
     /// <summary>
-    /// Start/Guide lo enruta <see cref="MainWindow"/> cuando hay partida.
-    /// Esta es la única implementación del flujo de cierre (sin dobles menús).
+    /// Abre confirmación para forzar el cierre del juego en curso (invocado desde el menú).
     /// </summary>
     public async Task RequestCloseGameAsync()
     {
@@ -755,25 +1116,9 @@ public partial class HomePage : Page, IGamepadPage
             return;
         }
 
-        // Fuentes con launcher propio (Steam/Epic): volver al launcher sin matar
-        // nada; no hay riesgo de pérdida de datos, no requiere confirmación.
-        if (GameSessionService.IsLauncherSource(_session.RunningGame))
+        if (_session.CheckGameExitedOnLauncherActivated())
         {
-            Vibrate(65535, 0);
-            await Task.Delay(200);
-            Vibrate(0, 0);
-            _session.ReturnToLauncher();
-
-            var hostWindow = Window.GetWindow(this);
-            if (hostWindow != null)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    hostWindow.Activate();
-                    hostWindow.Focus();
-                    RestoreFocus();
-                });
-            }
+            _session.EndSession();
             return;
         }
 
@@ -817,9 +1162,7 @@ public partial class HomePage : Page, IGamepadPage
         {
             _isCloseDialogOpen = false;
 
-            // Si seguimos en partida, restaurar el modo suprimido; si el juego
-            // se cerró, RestoreAfterGameExit → Idle → EnableGamepadInput lo hace.
-            if (_gamepadInput != null && _session.CurrentState == LauncherState.InGame)
+            if (_gamepadInput != null && IsActivelyInGame)
             {
                 _gamepadInput.SuppressNavigation = true;
             }
@@ -830,6 +1173,7 @@ public partial class HomePage : Page, IGamepadPage
         {
             Dispatcher.Invoke(() =>
             {
+                hostWindow.Topmost = false;
                 hostWindow.Activate();
                 hostWindow.Focus();
                 RestoreFocus();
@@ -866,6 +1210,7 @@ public partial class HomePage : Page, IGamepadPage
         {
             Dispatcher.Invoke(() =>
             {
+                mainWindow.Topmost = false;
                 mainWindow.Activate();
                 mainWindow.Focus();
                 RestoreFocus();

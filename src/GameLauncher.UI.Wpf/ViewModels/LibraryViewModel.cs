@@ -53,10 +53,16 @@ public sealed class LibraryViewModel
         ReplaceGames(FilterJunkGames(cached));
     }
 
+    public async Task ForceRediscoverAsync()
+    {
+        _discoveryCompleted = false;
+        await RefreshFromDiscoveryAsync();
+    }
+
     /// <summary>
     /// Discovery en segundo plano: fusiona metadatos nuevos con existentes,
     /// borra los juegos ya desinstalados y persiste en batch.
-    /// Solo ejecuta el discovery una vez por sesión de la app.
+    /// Solo ejecuta el discovery una vez por sesión de la app salvo recarga explícita.
     /// </summary>
     public async Task RefreshFromDiscoveryAsync()
     {

@@ -16,11 +16,24 @@ public static class GamepadHints
             typeof(GamepadHints),
             new PropertyMetadata(string.Empty));
 
+    public static readonly DependencyProperty IsRunningGameProperty =
+        DependencyProperty.RegisterAttached(
+            "IsRunningGame",
+            typeof(bool),
+            typeof(GamepadHints),
+            new PropertyMetadata(false));
+
     public static string GetAction(DependencyObject obj)
         => (string)obj.GetValue(ActionProperty);
 
     public static void SetAction(DependencyObject obj, string value)
         => obj.SetValue(ActionProperty, value);
+
+    public static bool GetIsRunningGame(DependencyObject obj)
+        => (bool)obj.GetValue(IsRunningGameProperty);
+
+    public static void SetIsRunningGame(DependencyObject obj, bool value)
+        => obj.SetValue(IsRunningGameProperty, value);
 
     /// <summary>
     /// Busca el primer hint válido subiendo por el árbol visual

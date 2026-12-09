@@ -80,6 +80,27 @@
                                             </LinearGradientBrush>
                                         </Border.Background>
                                     </Border>
+
+                                    <!-- Insignia de juego en ejecución (pulsa A para reanudar) -->
+                                    <Border x:Name="RunningBadge"
+                                            Visibility="Collapsed"
+                                            VerticalAlignment="Top"
+                                            HorizontalAlignment="Left"
+                                            Margin="10,10,0,0"
+                                            Padding="9,4"
+                                            CornerRadius="10"
+                                            Background="#E60E141B"
+                                            BorderBrush="#22C55E"
+                                            BorderThickness="1">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="7" Height="7" Fill="#22C55E" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="EN JUEGO"
+                                                       FontSize="10"
+                                                       FontWeight="Black"
+                                                       Foreground="#4ADE80"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
                                 </Grid>
                             </Border>
 
@@ -129,6 +150,12 @@
                             <Setter TargetName="CardTitle" Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
                             <Setter TargetName="CardSource" Property="Foreground" Value="{StaticResource Brush.TextSecondary}" />
                             <Setter Property="Panel.ZIndex" Value="1000" />
+                        </Trigger>
+                        <Trigger Property="services:GamepadHints.IsRunningGame" Value="True">
+                            <Setter TargetName="RunningBadge" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="CardBorder" Property="BorderBrush" Value="#22C55E" />
+                            <Setter TargetName="CardBorder" Property="BorderThickness" Value="2" />
+                            <Setter TargetName="CardSource" Property="Foreground" Value="#4ADE80" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -213,6 +240,7 @@
                         <DataTemplate>
                             <Button Style="{StaticResource GameCardStyle}"
                                     Tag="{Binding Id}"
+                                    Loaded="GameCard_Loaded"
                                     GotFocus="GameCard_GotFocus"
                                     Click="GameCard_Click"
                                     services:GamepadHints.Action="{Binding Title, StringFormat=Jugar a {0}}" />
@@ -220,5 +248,89 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
         </Grid>
+
+        <!-- Capa 2: Overlay bloqueante de inicio de juego (Opción 1A) -->
+        <Border x:Name="LaunchingOverlay"
+                Background="#EB0B0E14"
+                Panel.ZIndex="400"
+                Visibility="Collapsed"
+                Opacity="0">
+            <Border HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#F2141A24"
+                    BorderBrush="{DynamicResource Brush.Accent}"
+                    BorderThickness="1.5"
+                    CornerRadius="24"
+                    Padding="38,32"
+                    MinWidth="520"
+                    MaxWidth="640">
+                <StackPanel HorizontalAlignment="Center">
+                    <Border Width="140"
+                            Height="210"
+                            CornerRadius="14"
+                            Background="{StaticResource Brush.Surface}"
+                            BorderBrush="{DynamicResource Brush.Accent}"
+                            BorderThickness="2"
+                            Margin="0,0,0,22"
+                            ClipToBounds="True">
+                        <Border CornerRadius="12">
+                            <Border.Background>
+                                <ImageBrush x:Name="LaunchCoverBrush"
+                                            Stretch="UniformToFill"
+                                            ImageSource="{Binding RelativeSource={RelativeSource Self}, Path=(services:DecodedSource.Image)}" />
+                            </Border.Background>
+                        </Border>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
+                        <Ellipse Width="9" Height="9" Fill="#22C55E" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="INICIANDO PARTIDA"
+                                   FontSize="12"
+                                   FontWeight="Black"
+                                   Foreground="#4ADE80"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="LaunchGameTitleText"
+                               Text="Juego"
+                               FontSize="26"
+                               FontWeight="Black"
+                               Foreground="{StaticResource Brush.TextPrimary}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,18" />
+
+                    <Border Width="340"
+                            Height="5"
+                            CornerRadius="2.5"
+                            Background="{StaticResource Brush.Border}"
+                            ClipToBounds="True"
+                            Margin="0,0,0,18">
+                        <Border x:Name="LaunchProgressBar"
+                                Width="140"
+                                Height="5"
+                                CornerRadius="2.5"
+                                HorizontalAlignment="Left"
+                                Background="{DynamicResource Brush.Accent}">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="LaunchProgressTranslate" X="-140" />
+                            </Border.RenderTransform>
+                        </Border>
+                    </Border>
+
+                    <TextBlock Text="Mando bloqueado para la partida · Espera un momento..."
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.TextPrimary}"
+                               TextAlignment="Center"
+                               Margin="0,0,0,6" />
+                    <TextBlock Text="Cuando quieras volver desde el juego, mantén el botón PS (o pulsa PS corto para Discord)"
+                               FontSize="12"
+                               Foreground="{StaticResource Brush.TextSecondary}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Page>
